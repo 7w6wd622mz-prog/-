@@ -138,15 +138,11 @@ struct CheckupView: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(dim.score >= 70 ? Theme.green : (dim.score >= 50 ? Theme.purpleLight : Theme.amber))
                                 }
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(Theme.purple.opacity(0.15))
-                                        Capsule()
-                                            .fill(Theme.purpleGradient)
-                                            .frame(width: max(4, geo.size.width * CGFloat(min(max(dim.score, 0), 100) / 100)))
-                                    }
-                                }
-                                .frame(height: 7)
+                                AnimatedProgressBar(
+                                    value: min(max(dim.score, 0), 100) / 100,
+                                    height: 7,
+                                    gradient: dim.score >= 70 ? Theme.mintGradient : Theme.purpleGradient
+                                )
                                 Text(dim.evidence)
                                     .font(.caption2)
                                     .foregroundStyle(Theme.textTertiary)

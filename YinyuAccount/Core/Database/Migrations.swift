@@ -1,14 +1,36 @@
 import Foundation
 
 enum Migrations {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     static func migrate(_ db: SQLiteDatabase) throws {
         if db.userVersion < 1 {
             try db.exec(SchemaV1.sql)
             db.userVersion = 1
         }
+        if db.userVersion < 2 {
+            try db.exec(SchemaV2.sql)
+            db.userVersion = 2
+        }
     }
+}
+
+/// v2：只新增增长报告表，不改动任何已有表与数据（更新保留历史记录）
+enum SchemaV2 {
+    static let sql = """
+    CREATE TABLE IF NOT EXISTS growth_reports (
+      id            TEXT PRIMARY KEY,
+      created_at    INTEGER NOT NULL,
+      period_days   INTEGER,
+      local_json    TEXT NOT NULL,
+      ai_json       TEXT,
+      confidence    REAL NOT NULL,
+      sample_size   INTEGER NOT NULL,
+      model_version TEXT,
+      ai_used       INTEGER DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_growth_time ON growth_reports(created_at DESC);
+    """
 }
 
 enum SchemaV1 {

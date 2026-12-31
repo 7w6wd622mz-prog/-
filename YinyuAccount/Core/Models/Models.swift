@@ -56,6 +56,7 @@ enum Purpose: String, Codable {
     case scriptGenerate
     case scriptRewrite
     case memoryExtract
+    case growth
 }
 
 // MARK: - 作品与指标

@@ -5,14 +5,15 @@ struct MainTabView: View {
 
     init() {
         let appearance = UITabBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(red: 0.055, green: 0.04, blue: 0.1, alpha: 0.97)
-        appearance.shadowColor = UIColor(red: 0.55, green: 0.36, blue: 0.96, alpha: 0.28)
+        appearance.configureWithDefaultBackground()
+        appearance.backgroundColor = UIColor(red: 0.047, green: 0.031, blue: 0.094, alpha: 0.86)
+        appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        appearance.shadowColor = UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 0.26)
         let itemAppearance = UITabBarItemAppearance()
-        itemAppearance.normal.iconColor = UIColor(red: 0.45, green: 0.42, blue: 0.56, alpha: 1)
-        itemAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor(red: 0.45, green: 0.42, blue: 0.56, alpha: 1)]
-        itemAppearance.selected.iconColor = UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)
-        itemAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)]
+        itemAppearance.normal.iconColor = UIColor(red: 0.47, green: 0.44, blue: 0.59, alpha: 1)
+        itemAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor(red: 0.47, green: 0.44, blue: 0.59, alpha: 1)]
+        itemAppearance.selected.iconColor = UIColor(red: 1.0, green: 0.62, blue: 0.84, alpha: 1)
+        itemAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor(red: 1.0, green: 0.62, blue: 0.84, alpha: 1)]
         appearance.stackedLayoutAppearance = itemAppearance
         appearance.inlineLayoutAppearance = itemAppearance
         appearance.compactInlineLayoutAppearance = itemAppearance
@@ -21,11 +22,11 @@ struct MainTabView: View {
 
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
-        nav.titleTextAttributes = [.foregroundColor: UIColor(red: 0.93, green: 0.91, blue: 0.98, alpha: 1)]
-        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(red: 0.93, green: 0.91, blue: 0.98, alpha: 1)]
+        nav.titleTextAttributes = [.foregroundColor: UIColor(red: 0.94, green: 0.92, blue: 0.99, alpha: 1)]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(red: 0.94, green: 0.92, blue: 0.99, alpha: 1)]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
-        UINavigationBar.appearance().tintColor = UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)
+        UINavigationBar.appearance().tintColor = UIColor(red: 0.85, green: 0.58, blue: 1.0, alpha: 1)
     }
 
     var body: some View {
@@ -46,6 +47,6 @@ struct MainTabView: View {
                 .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
                 .tag(4)
         }
-        .tint(Theme.purpleLight)
+        .tint(Theme.pink)
     }
 }

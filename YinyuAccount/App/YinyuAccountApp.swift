@@ -32,6 +32,9 @@ final class AppState: ObservableObject {
             let database = try SQLiteDatabase(path: url.path)
             try Migrations.migrate(database)
             try AuthService.seedDefaultUserIfNeeded(database)
+            if ProcessInfo.processInfo.environment["YINYU_UI_TEST_SEED"] == "1" {
+                UISeed.seedIfNeeded(database)
+            }
             self.db = database
             self.auth = AuthService(db: database)
         } catch {
@@ -87,13 +90,21 @@ struct RootView: View {
             if let toast = app.toast {
                 VStack {
                     Spacer()
-                    Text(toast)
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(Theme.purple.opacity(0.5), lineWidth: 1))
-                        .padding(.bottom, 90)
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.mint)
+                        Text(toast)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(Theme.bgDeep.opacity(0.6)))
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.glassStroke, lineWidth: 1))
+                    .shadow(color: Theme.purple.opacity(0.4), radius: 14, x: 0, y: 6)
+                    .padding(.bottom, 90)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

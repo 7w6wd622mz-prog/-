@@ -705,6 +705,55 @@ struct PredictionRepo {
     }
 }
 
+// MARK: - 增长报告
+
+struct GrowthRepo {
+    let db: SQLiteDatabase
+
+    func save(_ r: GrowthReport) throws {
+        try db.run("""
+        INSERT OR REPLACE INTO growth_reports
+        (id, created_at, period_days, local_json, ai_json, confidence, sample_size, model_version, ai_used)
+        VALUES (?,?,?,?,?,?,?,?,?)
+        """, [
+            r.id, r.createdAt, r.periodDays, r.localJson, r.aiJson, r.confidence,
+            r.sampleSize, r.modelVersion, r.aiUsed ? 1 : 0
+        ])
+        db.notifyChanged()
+    }
+
+    func latest() throws -> GrowthReport? {
+        try db.query("SELECT * FROM growth_reports ORDER BY created_at DESC LIMIT 1").first.map(GrowthRepo.map)
+    }
+
+    func latestAIReport() throws -> GrowthReport? {
+        try db.query("SELECT * FROM growth_reports WHERE ai_used = 1 ORDER BY created_at DESC LIMIT 1").first.map(GrowthRepo.map)
+    }
+
+    func fetchAll(limit: Int = 20) throws -> [GrowthReport] {
+        try db.query("SELECT * FROM growth_reports ORDER BY created_at DESC LIMIT ?", [limit]).map(GrowthRepo.map)
+    }
+
+    func deleteAll() throws {
+        try db.run("DELETE FROM growth_reports")
+        db.notifyChanged()
+    }
+
+    static func map(_ r: DBRow) -> GrowthReport {
+        GrowthReport(
+            id: r.string("id") ?? "",
+            createdAt: r.date("created_at") ?? Date(),
+            periodDays: r.int("period_days"),
+            localJson: r.string("local_json") ?? "{}",
+            aiJson: r.string("ai_json"),
+            confidence: r.double("confidence") ?? 0,
+            sampleSize: r.int("sample_size") ?? 0,
+            modelVersion: r.string("model_version"),
+            aiUsed: r.bool("ai_used")
+        )
+    }
+}
+
 // MARK: - AI 日志
 
 struct LogRepo {

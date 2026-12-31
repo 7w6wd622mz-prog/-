@@ -17,8 +17,10 @@ final class SmokeUITests: XCTestCase {
     func testLoginAndAllTabs() {
         let app = XCUIApplication()
         app.launchArguments = ["-session_valid", "NO"]
-        // 关闭持续重绘的装饰性粒子动画，避免 XCTest 等待界面空闲超时
+        // 关闭持续重绘的装饰性粒子/循环动画，避免 XCTest 等待界面空闲超时
         app.launchEnvironment["YINYU_DISABLE_PARTICLES"] = "1"
+        // 仅 UI 测试使用的演示数据种子（正常启动不会生效）
+        app.launchEnvironment["YINYU_UI_TEST_SEED"] = "1"
         app.launch()
 
         // 1. 登录页
@@ -40,8 +42,51 @@ final class SmokeUITests: XCTestCase {
         // 2. 登录后进入主界面
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 30), "登录后未进入主界面（TabBar 未出现）")
-        sleep(1)
+        sleep(2)
         attach("02_dashboard")
+
+        // 2.1 增长引擎（演示数据下验证四个分段 + 滚动后的深度内容）
+        let growthEntry = app.descendants(matching: .any).matching(identifier: "growth_entry").firstMatch
+        if growthEntry.waitForExistence(timeout: 8) {
+            var scrollTries = 0
+            while !growthEntry.isHittable && scrollTries < 5 {
+                app.swipeUp()
+                sleep(1)
+                scrollTries += 1
+            }
+            growthEntry.tap()
+            sleep(2)
+            XCTAssertTrue(app.navigationBars["增长引擎"].waitForExistence(timeout: 8), "未进入增长引擎页")
+            attach("02_growth_1_funnel")
+            app.swipeUp()
+            sleep(1)
+            attach("02_growth_1_funnel_more")
+            app.swipeDown()
+            sleep(1)
+
+            let growthTabs = ["爆款基因", "选题矩阵", "增长策略"]
+            for (idx, name) in growthTabs.enumerated() {
+                let btn = app.buttons[name]
+                XCTAssertTrue(btn.waitForExistence(timeout: 5), "缺少增长分段：\(name)")
+                btn.tap()
+                sleep(2)
+                attach("02_growth_\(idx + 2)_\(name)")
+                app.swipeUp()
+                sleep(1)
+                attach("02_growth_\(idx + 2)_\(name)_more")
+                app.swipeDown()
+                sleep(1)
+            }
+
+            // 返回总览
+            let back = app.navigationBars["增长引擎"].buttons.element(boundBy: 0)
+            if back.exists {
+                back.tap()
+                sleep(1)
+            }
+        } else {
+            attach("02_growth_entry_missing")
+        }
 
         // 3. 五个 Tab 依次切换并截图
         let tabs = ["作品", "体检", "文案", "我的"]

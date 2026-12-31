@@ -163,6 +163,7 @@ struct StudioView: View {
                 }
                 ForEach(Array(directions.enumerated()), id: \.element.id) { pair in
                     directionCard(pair.element, index: pair.offset)
+                        .appear(delay: Double(pair.offset) * 0.06)
                 }
             } else if !expanding {
                 EmptyStateView(icon: "sparkles", title: "等待灵感种子", message: "输入一句灵感，点击「扩展创作方向」。方向会基于已导入的历史作品与数据，而不是简单扩写同义词。")

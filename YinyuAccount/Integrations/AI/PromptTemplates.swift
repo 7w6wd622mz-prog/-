@@ -205,6 +205,31 @@ struct RewriteAIResult: Codable {
     }
 }
 
+struct GrowthAIResult: Codable {
+    var summary: String?
+    var diagnosis: [String]?
+    var actions: [GrowthPlanAction]?
+    var ideas: [GrowthPlanIdea]?
+    var schedule: [GrowthPlanSchedule]?
+    var experiments: [String]?
+    var risks: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case summary, diagnosis, actions, ideas, schedule, experiments, risks
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.flexString(.summary)
+        diagnosis = c.flexStringArray(.diagnosis)
+        experiments = c.flexStringArray(.experiments)
+        risks = c.flexStringArray(.risks)
+        actions = (try? c.decode([GrowthPlanAction].self, forKey: .actions)) ?? []
+        ideas = (try? c.decode([GrowthPlanIdea].self, forKey: .ideas)) ?? []
+        schedule = (try? c.decode([GrowthPlanSchedule].self, forKey: .schedule)) ?? []
+    }
+}
+
 // MARK: - Prompt 模板
 
 enum PromptTemplates {
@@ -403,6 +428,31 @@ enum PromptTemplates {
         \(memory)
 
         请输出完整文案 JSON。
+        """
+    }
+
+    // MARK: 增长策略
+
+    static let growthSystem = """
+    你是「然羽的声音」账号的增长策略顾问。用户会给你基于本机历史作品统计的增长分析事实：涨粉漏斗、周期对比、爆款基因、发布时段热力图、选题机会矩阵、涨粉目标与本地规则方案。
+    请输出 JSON：
+    {"summary":"两三句总体增长判断","diagnosis":["关键诊断"],"actions":[{"day":1,"focus":"重点","task":"具体任务","metric":"观察指标"}],"ideas":[{"title":"选题标题","angle":"切入角度","scene":"场景","emotion":"情绪","hook":"开头钩子","reason":"数据依据"}],"schedule":[{"day":"周三 1月7日","time":"20:30 左右","scene":"场景","emotion":"情绪","note":"排期依据"}],"experiments":["可验证的增长实验"],"risks":["风险与样本局限"]}
+    要求：
+    1. 每条诊断、选题依据与排期都必须引用给出的数字、样本量，或明确写「样本不足，属待验证假设」；严禁编造未提供的播放量、粉丝数、实时热点或平台规则。
+    2. 不得预测未发布作品的具体播放量或涨粉数，只能给出验证方法与观察指标。
+    3. actions 给 5~7 天可执行任务，每天最多一条，必须具体到 30 分钟内能开始执行。
+    4. ideas 给 3~5 个差异化原创选题，优先结合表现指数高但产量低的「高潜机会」组合，不要照搬本地规则方案的原句。
+    5. schedule 给 3 条未来一周排期，必须优先使用热力图中综合表现更好的时段，并说明样本量。
+    6. 如果样本量少于 5 条或数据覆盖率低，必须在 risks 第一条明确指出结论不稳定。
+    7. \(contentBoundary)
+    """
+
+    static func growthUser(context: String) -> String {
+        """
+        以下是账号的增长分析事实（全部来自本地统计，未提供的数字请勿虚构）：
+        \(context)
+
+        请基于这些事实输出增长策略 JSON。
         """
     }
 

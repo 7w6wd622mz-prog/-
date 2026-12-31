@@ -32,6 +32,7 @@ struct BackupService {
         let scripts = try db.query("SELECT * FROM scripts WHERE deleted_at IS NULL ORDER BY updated_at DESC")
         let knowledge = try db.query("SELECT * FROM knowledge_items ORDER BY confidence DESC")
         let predictions = try db.query("SELECT * FROM predictions ORDER BY created_at DESC")
+        let growthReports = try db.query("SELECT * FROM growth_reports ORDER BY created_at DESC")
 
         let payload: [String: Any] = [
             "exported_at": ISO8601DateFormatter().string(from: Date()),
@@ -39,7 +40,8 @@ struct BackupService {
             "current_snapshots": snapshots.map { $0.cols },
             "scripts": scripts.map { $0.cols },
             "knowledge_items": knowledge.map { $0.cols },
-            "predictions": predictions.map { $0.cols }
+            "predictions": predictions.map { $0.cols },
+            "growth_reports": growthReports.map { $0.cols }
         ]
         let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: url, options: .atomic)
@@ -58,13 +60,19 @@ struct BackupService {
             "work_analyses", "account_checkups", "fan_persona_snapshots", "comments",
             "scripts", "script_versions", "knowledge_items", "knowledge_evidence",
             "inspiration_sessions", "inspiration_options", "predictions", "prediction_actuals",
-            "ai_requests"
+            "growth_reports", "ai_requests"
         ]
+        func backupHasTable(_ name: String) throws -> Bool {
+            try db.query("SELECT name FROM bk.sqlite_master WHERE type = 'table' AND name = ?", [name]).first != nil
+        }
         try db.exec("BEGIN IMMEDIATE;")
         do {
             for t in tables {
                 try db.exec("DELETE FROM main.\(t);")
-                try db.exec("INSERT INTO main.\(t) SELECT * FROM bk.\(t);")
+                // 兼容旧版本备份：旧备份里没有 growth_reports 等新表时跳过复制，避免恢复失败
+                if try backupHasTable(t) {
+                    try db.exec("INSERT INTO main.\(t) SELECT * FROM bk.\(t);")
+                }
             }
             try db.exec("COMMIT;")
         } catch {
@@ -86,14 +94,14 @@ struct BackupService {
             "work_analyses", "account_checkups", "fan_persona_snapshots", "comments",
             "script_versions", "scripts", "knowledge_evidence", "knowledge_items",
             "inspiration_options", "inspiration_sessions", "prediction_actuals", "predictions",
-            "ai_requests"
+            "growth_reports", "ai_requests"
         ]
         try db.exec("BEGIN IMMEDIATE;")
         do {
             for t in tables {
                 try db.exec("DELETE FROM \(t);")
             }
-            try db.exec("DELETE FROM app_settings WHERE key IN ('account_followers','calib_high','calib_medium','calib_low','prediction_model_version');")
+            try db.exec("DELETE FROM app_settings WHERE key IN ('account_followers','calib_high','calib_medium','calib_low','prediction_model_version','growth_goal_json');")
             try db.exec("COMMIT;")
         } catch {
             try? db.exec("ROLLBACK;")
