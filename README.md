@@ -11,7 +11,8 @@
 > - 已通过：全部 Swift 文件语法解析；纯逻辑层（模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 截图导入 / AI 客户端）在 Linux 上用 Swift 5.10 做了真实类型检查，并跑了 17 项运行时测试（全部通过），见 `scripts/linux-check/run.sh`。
 > - 已修复的编译错误：`InspirationDirection.id` 被 `Identifiable` 的 `ID` 类型遮蔽；`PredictionTrack.byLevel` 类型与赋值/视图不一致。
 > - **已通过 macOS 构建**：GitHub Actions `macos-15-intel`（Xcode 16.4）`xcodebuild archive` 成功，产出未签名 IPA（arm64，无签名文件）；构建仅 1 条无害告警（无 AppIntents）。首轮暴露并修复 2 个错误：`Scene` 业务枚举遮蔽 `SwiftUI.Scene`、`Optional.map` 闭包误用。
-> - **仍未验证**：没有模拟器或真机运行测试，界面交互、OCR、AI 调用与预测/知识库的实际使用效果需装机验证。
+> - **模拟器测试已通过**（GitHub Actions，iOS 18.5 / iPhone 16）：单元测试 5/5 通过，其中真实 Vision OCR 把“作品播放 12.3万 / 点赞 4567 / 评论 321”渲染成图后识别出 `作品播放12.3万 | 点赞 4567 | 评论 321`；UI 冒烟测试登录并依次切换五个 Tab 全部通过，截图见 `simulator-screenshots/`。
+> - **仍未验证**：真机运行、相册选图导入、DeepSeek 实际调用、AI 文案生成与录音/播放等需真机与密钥验证；当前数据为空账号的空状态界面已验证。
 
 ---
 
