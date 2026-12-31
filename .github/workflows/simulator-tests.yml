@@ -20,8 +20,29 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list devices available | head -40
-          UDID=$(xcrun simctl list devices available --json | python3 -c 'import sys,json;d=json.load(sys.stdin)["devices"];c=[(rt,x["name"],x["udid"]) for rt,v in d.items() if "iOS" in rt for x in v if x.get("isAvailable") and x["name"].startswith("iPhone") and "Pro" not in x["name"] and "Plus" not in x["name"] and "SE" not in x["name"]];c.sort();print(c[-1][2] if c else "")')
-          NAME=$(xcrun simctl list devices available --json | python3 -c 'import sys,json;d=json.load(sys.stdin)["devices"];c=[(rt,x["name"],x["udid"]) for rt,v in d.items() if "iOS" in rt for x in v if x.get("isAvailable") and x["name"].startswith("iPhone") and "Pro" not in x["name"] and "Plus" not in x["name"] and "SE" not in x["name"]];c.sort();print(c[-1][1] if c else "")')
+          python3 - <<'PY' > "$RUNNER_TEMP/sim.txt"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))
+          devices = data["devices"]
+          # 优先使用 Xcode 16.4 配套的 iOS 18.x 运行时（iOS 26 运行时在此镜像上有数据迁移失败问题）
+          runtimes = [k for k in devices if "iOS-18-5" in k] or [k for k in devices if "iOS-18" in k] or list(devices.keys())
+          prefs = ["iPhone 16", "iPhone 16 Pro", "iPhone SE (3rd generation)"]
+          chosen = None
+          for rt in runtimes:
+              devs = [x for x in devices[rt] if x.get("isAvailable")]
+              for name in prefs:
+                  hit = [x for x in devs if x["name"] == name]
+                  if hit:
+                      chosen = hit[0]
+                      break
+              if chosen:
+                  break
+          if not chosen:
+              cands = [x for rt in runtimes for x in devices[rt] if x.get("isAvailable") and x["name"].startswith("iPhone")]
+              chosen = cands[0] if cands else None
+          print(chosen["udid"], chosen["name"]) if chosen else print("")
+          PY
+          read UDID NAME < "$RUNNER_TEMP/sim.txt"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Picked simulator: $NAME ($UDID)"
@@ -55,7 +76,7 @@ jobs:
           UDID="${{ steps.pick.outputs.udid }}"
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/YinyuAccount.app"
           mkdir -p "$GITHUB_WORKSPACE/sim-shots"
-          if [ ! -d "$APP" ]; then echo "app not built: $APP"; exit 0; fi
+          if [ ! -x "$APP/YinyuAccount" ]; then echo "app executable not built: $APP"; exit 0; fi
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b || true
           xcrun simctl install "$UDID" "$APP"

@@ -4,9 +4,9 @@ import UIKit
 
 final class OCRTests: XCTestCase {
 
-    func testParseNumber() {
+    func testParseNumber() throws {
         XCTAssertEqual(OCRService.parseNumber("1.2万"), 12000)
-        XCTAssertEqual(OCRService.parseNumber("12.5%"), 0.125, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(OCRService.parseNumber("12.5%")), 0.125, accuracy: 0.0001)
         XCTAssertEqual(OCRService.parseNumber("3,456"), 3456)
         XCTAssertEqual(OCRService.parseNumber("1.5w"), 15000)
         XCTAssertEqual(OCRService.parseNumber("播放 8.8万 次"), 88000)
