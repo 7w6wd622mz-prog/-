@@ -64,16 +64,27 @@ final class SmokeUITests: XCTestCase {
             app.swipeDown()
             sleep(1)
 
-            let growthTabs = ["爆款基因", "选题矩阵", "增长策略"]
-            for (idx, name) in growthTabs.enumerated() {
-                let btn = app.buttons[name]
-                XCTAssertTrue(btn.waitForExistence(timeout: 5), "缺少增长分段：\(name)")
+            let growthTabs: [(name: String, marker: String)] = [
+                ("爆款基因", "分析指标"),
+                ("选题矩阵", "选题机会四象限"),
+                ("增长策略", "本地增长方案")
+            ]
+            for (idx, item) in growthTabs.enumerated() {
+                let btn = app.buttons[item.name]
+                XCTAssertTrue(btn.waitForExistence(timeout: 5), "缺少增长分段：\(item.name)")
                 btn.tap()
-                sleep(2)
-                attach("02_growth_\(idx + 2)_\(name)")
+                // 以分段内稳定出现的标题作为切换完成的信号，避免偶发延迟导致截到上一个分段
+                let marker = app.staticTexts[item.marker].firstMatch
+                if !marker.waitForExistence(timeout: 90) {
+                    if btn.isHittable { btn.tap() }
+                    _ = marker.waitForExistence(timeout: 20)
+                }
+                XCTAssertTrue(marker.exists, "分段「\(item.name)」未切换到对应内容")
+                sleep(1)
+                attach("02_growth_\(idx + 2)_\(item.name)")
                 app.swipeUp()
                 sleep(1)
-                attach("02_growth_\(idx + 2)_\(name)_more")
+                attach("02_growth_\(idx + 2)_\(item.name)_more")
                 app.swipeDown()
                 sleep(1)
             }
