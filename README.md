@@ -47,6 +47,14 @@ SWIFTC=/path/to/swiftc bash scripts/linux-check/run.sh
 
 只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算。
 
+### 模拟器测试（单元测试 + UI 冒烟）
+
+`.github/workflows/simulator-tests.yml` 会在 macOS runner 的 iOS 18.5 模拟器（iPhone 16）上执行：
+
+- `YinyuAccountTests`：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、数值/日期解析，以及**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`）。
+- `YinyuAccountUITests`：启动 → 输入密码登录 → 依次切换总览/作品/体检/文案/我的五个 Tab，并逐页截图。
+- 产物：`simulator-screenshots`（UI 测试附件 + `simctl` 截图）与 `simulator-test-logs`。
+
 ---
 
 ## 二、目录结构
@@ -57,6 +65,8 @@ YinyuAccount/
 ├── .github/workflows/build-ipa.yml  # 自动构建未签名 IPA
 ├── scripts/build_unsigned_ipa.sh    # 本地构建脚本
 ├── scripts/linux-check/             # Linux 逻辑层类型检查 + 运行时回归测试
+├── YinyuAccountTests/               # iOS 单元测试（核心逻辑 + Vision OCR）
+├── YinyuAccountUITests/             # iOS UI 冒烟测试（登录 + 五栏切换）
 └── YinyuAccount/
     ├── App/YinyuAccountApp.swift        # 入口、AppState、RootView、路径
     ├── Core/

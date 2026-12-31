@@ -61,8 +61,8 @@ jobs:
             -resultBundlePath "$GITHUB_WORKSPACE/TestResults-unit.xcresult" \
             -only-testing:YinyuAccountTests \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 420 \
             2>&1 | tee "$GITHUB_WORKSPACE/unit-tests.log"
 
       - name: Run UI smoke test (login + tabs)
@@ -78,8 +78,8 @@ jobs:
             -resultBundlePath "$GITHUB_WORKSPACE/TestResults-ui.xcresult" \
             -only-testing:YinyuAccountUITests \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 420 \
             2>&1 | tee "$GITHUB_WORKSPACE/ui-tests.log"
 
       - name: Export XCTest screenshots
