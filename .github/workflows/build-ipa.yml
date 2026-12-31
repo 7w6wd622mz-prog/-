@@ -8,37 +8,46 @@ on:
 
 jobs:
   build-unsigned-ipa:
-    runs-on: macos-15
+    # 私有仓库免费额度下使用 Intel 标准镜像；macos-14 已下线
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Show Xcode version
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | head -10
 
-      - name: Build unsigned app
+      - name: Archive (no code signing)
         run: |
           set -o pipefail
-          xcodebuild \
+          xcodebuild archive \
             -project YinyuAccount.xcodeproj \
             -scheme YinyuAccount \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/YinyuAccount.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            | tee "$RUNNER_TEMP/archive.log"
 
       - name: Package unsigned IPA
         run: |
-          mkdir -p out/Payload
-          cp -R build/Build/Products/Release-iphoneos/YinyuAccount.app out/Payload/
-          cd out
-          zip -qry ../YinyuAccount-unsigned.ipa Payload
-          cd ..
-          ls -lh YinyuAccount-unsigned.ipa
+          set -euo pipefail
+          APP="$RUNNER_TEMP/YinyuAccount.xcarchive/Products/Applications/YinyuAccount.app"
+          if [ ! -d "$APP" ]; then
+            echo "未找到归档产物：$APP" >&2
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qr "$GITHUB_WORKSPACE/YinyuAccount-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/YinyuAccount-unsigned.ipa"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -46,3 +55,4 @@ jobs:
           name: YinyuAccount-unsigned-ipa
           path: YinyuAccount-unsigned.ipa
           if-no-files-found: error
+          retention-days: 14
