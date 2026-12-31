@@ -1,0 +1,133 @@
+import SwiftUI
+
+@main
+struct YinyuAccountApp: App {
+    @StateObject private var app = AppState()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(app)
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published var isLoggedIn: Bool = false
+    @Published var settings: AISettings = .default
+    @Published var dataVersion: Int = 0
+    @Published var selectedTab: Int = 0
+    @Published var toast: String?
+    @Published var errorMessage: String?
+
+    let db: SQLiteDatabase
+    let auth: AuthService
+
+    init() {
+        do {
+            let url = try AppPaths.databaseURL()
+            self.db = try SQLiteDatabase(path: url.path)
+            try Migrations.migrate(db)
+            try AuthService.seedDefaultUserIfNeeded(db)
+            self.auth = AuthService(db: db)
+        } catch {
+            fatalError("数据库初始化失败: \(error)")
+        }
+        self.isLoggedIn = AuthService.hasValidSession()
+        self.settings = SettingsStore.load()
+        self.db.versionObserver = { [weak self] in
+            DispatchQueue.main.async { self?.dataVersion += 1 }
+        }
+    }
+
+    func saveSettings(_ new: AISettings) {
+        settings = new
+        SettingsStore.save(new)
+    }
+
+    func showToast(_ text: String) {
+        toast = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+            if self?.toast == text { self?.toast = nil }
+        }
+    }
+
+    func login(username: String, password: String) -> Bool {
+        let ok = auth.login(username: username, password: password)
+        if ok { isLoggedIn = true }
+        return ok
+    }
+
+    func logout() {
+        auth.logout()
+        isLoggedIn = false
+    }
+
+    func reloadSettings() {
+        settings = SettingsStore.load()
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject private var app: AppState
+
+    var body: some View {
+        ZStack {
+            if app.isLoggedIn {
+                MainTabView()
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            } else {
+                LoginView()
+                    .transition(.opacity)
+            }
+            if let toast = app.toast {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Theme.purple.opacity(0.5), lineWidth: 1))
+                        .padding(.bottom, 90)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: app.toast)
+        .animation(.easeInOut(duration: 0.35), value: app.isLoggedIn)
+    }
+}
+
+enum AppPaths {
+    static var documents: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    static func databaseURL() throws -> URL {
+        try ensureDir(documents.appendingPathComponent("Database", isDirectory: true))
+        return documents.appendingPathComponent("Database/yinyu.sqlite")
+    }
+
+    static func screenshotsDir() throws -> URL {
+        try ensureDir(documents.appendingPathComponent("Screenshots", isDirectory: true))
+    }
+
+    static func backupsDir() throws -> URL {
+        try ensureDir(documents.appendingPathComponent("Backups", isDirectory: true))
+    }
+
+    @discardableResult
+    static func ensureDir(_ url: URL) throws -> URL {
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        return url
+    }
+}
+
+enum ID {
+    static func new() -> String { UUID().uuidString }
+}

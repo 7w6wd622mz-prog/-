@@ -1,0 +1,51 @@
+import SwiftUI
+
+struct MainTabView: View {
+    @EnvironmentObject private var app: AppState
+
+    init() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor(red: 0.055, green: 0.04, blue: 0.1, alpha: 0.97)
+        appearance.shadowColor = UIColor(red: 0.55, green: 0.36, blue: 0.96, alpha: 0.28)
+        let itemAppearance = UITabBarItemAppearance()
+        itemAppearance.normal.iconColor = UIColor(red: 0.45, green: 0.42, blue: 0.56, alpha: 1)
+        itemAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor(red: 0.45, green: 0.42, blue: 0.56, alpha: 1)]
+        itemAppearance.selected.iconColor = UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)
+        itemAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)]
+        appearance.stackedLayoutAppearance = itemAppearance
+        appearance.inlineLayoutAppearance = itemAppearance
+        appearance.compactInlineLayoutAppearance = itemAppearance
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.titleTextAttributes = [.foregroundColor: UIColor(red: 0.93, green: 0.91, blue: 0.98, alpha: 1)]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(red: 0.93, green: 0.91, blue: 0.98, alpha: 1)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().tintColor = UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1)
+    }
+
+    var body: some View {
+        TabView(selection: $app.selectedTab) {
+            NavigationStack { DashboardView() }
+                .tabItem { Label("总览", systemImage: "chart.bar.fill") }
+                .tag(0)
+            NavigationStack { WorksView() }
+                .tabItem { Label("作品", systemImage: "square.stack.fill") }
+                .tag(1)
+            NavigationStack { CheckupView() }
+                .tabItem { Label("体检", systemImage: "waveform.path.ecg") }
+                .tag(2)
+            NavigationStack { StudioView() }
+                .tabItem { Label("文案", systemImage: "text.bubble.fill") }
+                .tag(3)
+            NavigationStack { MeView() }
+                .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
+                .tag(4)
+        }
+        .tint(Theme.purpleLight)
+    }
+}

@@ -1,0 +1,437 @@
+import Foundation
+
+// MARK: - AI 输出 DTO（对 AI 输出的不稳定类型做宽松解码）
+
+extension KeyedDecodingContainer {
+    func flexString(_ key: Key) -> String? {
+        if let s = try? decode(String.self, forKey: key) { return s }
+        if let i = try? decode(Int.self, forKey: key) { return String(i) }
+        if let d = try? decode(Double.self, forKey: key) { return String(d) }
+        if let b = try? decode(Bool.self, forKey: key) { return String(b) }
+        return nil
+    }
+
+    func flexStringArray(_ key: Key) -> [String]? {
+        if let arr = try? decode([String].self, forKey: key) { return arr }
+        if let arr = try? decode([Double].self, forKey: key) { return arr.map { String($0) } }
+        if let s = try? decode(String.self, forKey: key) {
+            let parts = s.split(whereSeparator: { " #、,，\n".contains($0) }).map(String.init)
+            return parts
+        }
+        return nil
+    }
+
+    func flexInt(_ key: Key) -> Int? {
+        if let i = try? decode(Int.self, forKey: key) { return i }
+        if let d = try? decode(Double.self, forKey: key) { return Int(d) }
+        if let s = try? decode(String.self, forKey: key) {
+            return OCRService.parseNumber(s).map { Int($0) }
+        }
+        return nil
+    }
+
+    func flexDouble(_ key: Key) -> Double? {
+        if let d = try? decode(Double.self, forKey: key) { return d }
+        if let i = try? decode(Int.self, forKey: key) { return Double(i) }
+        if let s = try? decode(String.self, forKey: key) {
+            return Double(s) ?? OCRService.parseNumber(s)
+        }
+        return nil
+    }
+}
+
+struct WorkAnalysisAIResult: Codable {
+    var summary: String?
+    var strengths: [String]?
+    var issues: [String]?
+    var suggestions: [String]?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.flexString(.summary)
+        strengths = c.flexStringArray(.strengths)
+        issues = c.flexStringArray(.issues)
+        suggestions = c.flexStringArray(.suggestions)
+    }
+
+    enum CodingKeys: String, CodingKey { case summary, strengths, issues, suggestions }
+}
+
+struct CheckupAIResult: Codable {
+    var strengths: [String]?
+    var issues: [String]?
+    var risks: [String]?
+    var suggestions: [String]?
+    var dimensionComments: [String: String]?
+
+    enum CodingKeys: String, CodingKey {
+        case strengths, issues, risks, suggestions
+        case dimensionComments = "dimension_comments"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        strengths = c.flexStringArray(.strengths)
+        issues = c.flexStringArray(.issues)
+        risks = c.flexStringArray(.risks)
+        suggestions = c.flexStringArray(.suggestions)
+        dimensionComments = try? c.decode([String: String].self, forKey: .dimensionComments)
+    }
+}
+
+struct PersonaAIResult: Codable {
+    var interests: [String]?
+    var voicePrefs: [String]?
+    var emotionPrefs: [String]?
+    var titleStyles: [String]?
+    var keywords: [String]?
+    var habits: [String]?
+    var caveats: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case interests, keywords, habits, caveats
+        case voicePrefs = "voice_prefs"
+        case emotionPrefs = "emotion_prefs"
+        case titleStyles = "title_styles"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        interests = c.flexStringArray(.interests)
+        voicePrefs = c.flexStringArray(.voicePrefs)
+        emotionPrefs = c.flexStringArray(.emotionPrefs)
+        titleStyles = c.flexStringArray(.titleStyles)
+        keywords = c.flexStringArray(.keywords)
+        habits = c.flexStringArray(.habits)
+        caveats = c.flexStringArray(.caveats)
+    }
+}
+
+struct InspirationAIResult: Codable {
+    struct Direction: Codable {
+        var name: String?
+        var styleTags: [String]?
+        var emotion: String?
+        var relation: String?
+        var suggestedDurationSec: Int?
+        var rationale: String?
+        var confidence: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case name, emotion, relation, rationale, confidence
+            case styleTags = "style_tags"
+            case suggestedDurationSec = "suggested_duration_sec"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = c.flexString(.name)
+            styleTags = c.flexStringArray(.styleTags)
+            emotion = c.flexString(.emotion)
+            relation = c.flexString(.relation)
+            suggestedDurationSec = c.flexInt(.suggestedDurationSec)
+            rationale = c.flexString(.rationale)
+            confidence = c.flexDouble(.confidence)
+        }
+    }
+
+    var directions: [Direction]?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        directions = try? c.decode([Direction].self, forKey: .directions)
+    }
+
+    enum CodingKeys: String, CodingKey { case directions }
+}
+
+struct ScriptAIResult: Codable {
+    var title: String?
+    var body: String?
+    var performanceGuide: String?
+    var coverText: String?
+    var publishCopy: String?
+    var topics: [String]?
+    var rationale: String?
+    var endingHook: String?
+
+    enum CodingKeys: String, CodingKey {
+        case title, body, topics, rationale
+        case performanceGuide = "performance_guide"
+        case coverText = "cover_text"
+        case publishCopy = "publish_copy"
+        case endingHook = "ending_hook"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.flexString(.title)
+        body = c.flexString(.body)
+        performanceGuide = c.flexString(.performanceGuide)
+        coverText = c.flexString(.coverText)
+        publishCopy = c.flexString(.publishCopy)
+        topics = c.flexStringArray(.topics)
+        rationale = c.flexString(.rationale)
+        endingHook = c.flexString(.endingHook)
+    }
+}
+
+struct RewriteAIResult: Codable {
+    var title: String?
+    var body: String?
+    var performanceGuide: String?
+    var coverText: String?
+    var publishCopy: String?
+    var topics: [String]?
+    var changeSummary: String?
+
+    enum CodingKeys: String, CodingKey {
+        case title, body, topics
+        case performanceGuide = "performance_guide"
+        case coverText = "cover_text"
+        case publishCopy = "publish_copy"
+        case changeSummary = "change_summary"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.flexString(.title)
+        body = c.flexString(.body)
+        performanceGuide = c.flexString(.performanceGuide)
+        coverText = c.flexString(.coverText)
+        publishCopy = c.flexString(.publishCopy)
+        topics = c.flexStringArray(.topics)
+        changeSummary = c.flexString(.changeSummary)
+    }
+}
+
+// MARK: - Prompt 模板
+
+enum PromptTemplates {
+    static let contentBoundary = "内容边界：仅限成年人的健康情感表达，可包含情侣之间的暧昧、撒娇、依赖与心动感；严禁色情、露骨、擦边、未成年人相关或违背公序良俗的内容。"
+
+    static let accountPersona = """
+    账号名：然羽的声音
+    内容类型：二次元配音、声优小剧场、氛围感配音、声控向情感内容
+    目标受众：喜欢声控、年下弟弟、粘人小狗、极品青受音、氛围感配音、声控男友、声优小剧场、戴上耳机、情侣互动、温柔陪伴、撒娇与心动感的成年用户
+    重点场景：年下弟弟、粘人小狗、声控男友、情侣日常、撒娇互动、温柔哄睡、氛围感独白、双人对话、声优小剧场
+    常见情绪：温柔、依赖、心动、撒娇、轻微吃醋、委屈、治愈、甜蜜、克制、深情、傲娇
+    """
+
+    // MARK: 账号记忆摘要
+
+    static func memoryBlock(knowledge: [KnowledgeItem], topWorks: [WorkWithSnapshot], persona: FanPersonaSnapshot?, hasEnoughData: Bool) -> String {
+        var lines: [String] = []
+        lines.append("【账号记忆摘要】（来自本地历史作品统计，请据此判断方向，不要编造数据）")
+        if !hasEnoughData {
+            lines.append("账号历史样本不足，当前没有足够的数据支撑，请按通用创作经验给出建议，并在依据中如实标注「暂无账号数据支撑」。")
+        }
+        if knowledge.isEmpty {
+            lines.append("知识库暂无有效经验条目。")
+        } else {
+            for (i, k) in knowledge.enumerated() {
+                let tag: String
+                switch k.status {
+                case "active": tag = "已验证"
+                case "observing": tag = "观察中"
+                case "weakening": tag = "可能过时"
+                default: tag = "已归档"
+                }
+                let effectDesc: String
+                if k.direction == "positive" {
+                    effectDesc = String(format: "约为账号均值 %.2f 倍", k.effectSize)
+                } else if k.direction == "negative" {
+                    effectDesc = String(format: "约为账号均值 %.2f 倍（低于均值）", k.effectSize)
+                } else {
+                    effectDesc = "与均值接近"
+                }
+                lines.append("[K\(i + 1)] \(k.categoryLabel)：\(k.statement)（\(effectDesc)，样本 \(k.sampleSize) 条，置信度 \(String(format: "%.2f", k.confidence))，\(tag)）")
+            }
+        }
+        if !topWorks.isEmpty {
+            lines.append("\n【表现较好的同类作品参考】")
+            for w in topWorks.prefix(5) {
+                let plays = formatNumber(w.snapshot?.plays)
+                let likes = formatNumber(w.snapshot?.likes)
+                let engage = w.snapshot?.engageRate.map { String(format: "%.1f%%", $0 * 100) } ?? "待录入"
+                lines.append("- 《\(w.work.title)》 场景:\(w.work.scene ?? "未知") 情绪:\(w.work.emotion ?? "未知") 播放:\(plays) 点赞:\(likes) 互动率:\(engage)")
+            }
+        }
+        if let p = persona {
+            lines.append("\n【粉丝画像摘要】（样本 \(p.sampleSize) 条，置信度 \(String(format: "%.2f", p.confidence))）")
+            lines.append("兴趣：\(p.interests.joined(separator: "、"))")
+            lines.append("配音偏好：\(p.voicePrefs.joined(separator: "、"))")
+            lines.append("情绪偏好：\(p.emotionPrefs.joined(separator: "、"))")
+            if !p.caveats.isEmpty {
+                lines.append("样本局限：\(p.caveats.joined(separator: "；"))")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: 截图结构化
+
+    static let screenshotSystem = """
+    你是抖音账号数据截图的结构化解析助手。用户会给你一张截图的 OCR 文字（含行序），你需要把可见字段解析成 JSON。
+    要求：
+    1. 只解析 OCR 文本中真实出现的字段，绝不猜测或补全未出现的字段；没有出现的字段直接不输出。
+    2. 每个字段输出 {"key":"...","value":"标准化后的值","raw":"原文片段","confidence":0~1,"ambiguity":0|1|2|3,"note":"可选说明"}。
+    3. ambiguity 含义：0 正常；1 模糊（识别不确定）；2 缺失；3 同一字段有多个候选值。
+    4. 数值标准化：如「1.2万」→ "12000"，「32.1%」→ "0.321"，「12.5s」→ "12.5"；纯数字保持数字字符串。
+    5. 日期时间统一为 "yyyy-MM-dd HH:mm"（不确定的时分不要补）。
+    6. 输出结构：{"screen_type":"profile|work_list|work_detail|fan_data|comment|fan_portrait","fields":[...],"candidates":[{"key":"...","values":["...","..."]}],"warnings":["..."]}
+    可用 key：
+    - 账号主页：account_name, followers, total_likes, works_count, following, bio
+    - 作品列表：work_title_N, work_plays_N, work_likes_N, work_publish_time_N（N 为 1,2,3...）
+    - 单作品：title, topics, publish_time, duration, plays, likes, comments, shares, collects, completion_rate, avg_watch_time, followers_gained, followers_lost
+    - 评论区：comment_1, comment_2 ...（按顺序）
+    - 粉丝数据：fan_gender_male, fan_gender_female, fan_age_1 (18-23岁占比), fan_age_2, fan_age_3, fan_age_4, fan_region, fan_interests
+    7. 无法判断 screen_type 时填 "unknown"。
+    """
+
+    static func screenshotUser(ocrText: String) -> String {
+        "OCR 文本（每行一行，保留原样）：\n\(ocrText)"
+    }
+
+    // MARK: 单作品分析
+
+    static let workAnalysisSystem = """
+    你是「然羽的声音」账号的配音内容分析师。用户会给你一条作品的标题、话题、场景、情绪、指标，以及它与账号历史平均水平的对比。
+    请输出 JSON：{"summary":"一两句总体评价","strengths":["优势"],"issues":["问题"],"suggestions":["可执行建议"]}
+    要求：所有判断必须引用给出的数字或对比结论；不确定时明确说明样本不足；不要预测未来播放量。
+    """
+
+    static func workAnalysisUser(work: Work, snapshot: MetricSnapshot, comparisonText: String) -> String {
+        var lines: [String] = []
+        lines.append("作品标题：\(work.title)")
+        lines.append("话题：\(work.topics.joined(separator: " "))")
+        lines.append("场景：\(work.scene ?? "未标注")；情绪：\(work.emotion ?? "未标注")；开头方式：\(work.openingStyle ?? "未标注")")
+        lines.append("发布时间：\(formatDate(work.publishTime))；时长：\(work.durationSec.map { "\($0)s" } ?? "待录入")")
+        lines.append("播放：\(formatNumber(snapshot.plays))；点赞：\(formatNumber(snapshot.likes))；评论：\(formatNumber(snapshot.comments))；分享：\(formatNumber(snapshot.shares))；收藏：\(formatNumber(snapshot.collects))；完播率：\(formatPercent(snapshot.completionRate))；涨粉：\(formatNumber(snapshot.followersGained))；脱粉：\(formatNumber(snapshot.followersLost))")
+        lines.append("互动率：\(snapshot.engageRate.map { String(format: "%.2f%%", $0 * 100) } ?? "待录入")")
+        lines.append("\n与账号历史对比：\n\(comparisonText)")
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: 账号体检
+
+    static let checkupSystem = """
+    你是「然羽的声音」账号的运营体检顾问。用户会给你账号近期的统计结果（各维度评分、样本量、数据覆盖率、话题表现）。
+    请输出 JSON：{"strengths":["优势"],"issues":["问题"],"risks":["风险"],"suggestions":["可执行建议"],"dimension_comments":{"维度名":"一句点评"}}
+    要求：
+    1. 每条结论必须基于给出的数据；数据覆盖率低或样本不足时要直接指出并降低结论强度。
+    2. 不得虚构实时话题热度、不得编造未提供的数字、不得预测未来流量。
+    3. 建议要具体可执行（例如「将标题改为对话式开头」而不是「优化内容」）。
+    """
+
+    static func checkupUser(statsText: String) -> String {
+        "账号统计结果：\n\(statsText)"
+    }
+
+    // MARK: 粉丝画像
+
+    static let personaSystem = """
+    你是粉丝画像分析助手。用户会给你评论样本、粉丝数据截图识别结果。请归纳粉丝画像，并严格区分「数据里能看到的」和「推断的」。
+    输出 JSON：{"interests":["兴趣"],"voice_prefs":["配音偏好"],"emotion_prefs":["情绪偏好"],"title_styles":["标题风格偏好"],"keywords":["评论高频关键词"],"habits":["互动习惯"],"caveats":["样本局限说明"]}
+    要求：样本量很小时必须在 caveats 中写明「样本仅 N 条，不足以代表全体粉丝」；不得编造未出现的关键词；不得虚构实时话题热度。
+    """
+
+    static func personaUser(comments: [String], screenshotFields: [String], sampleCount: Int) -> String {
+        var lines: [String] = ["样本数量：\(sampleCount) 条评论/字段"]
+        if !comments.isEmpty {
+            lines.append("\n评论样本：")
+            lines.append(contentsOf: comments.prefix(80).map { "- \($0)" })
+        }
+        if !screenshotFields.isEmpty {
+            lines.append("\n粉丝数据截图识别结果：")
+            lines.append(contentsOf: screenshotFields)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: 灵感扩展
+
+    static let inspirationSystem = """
+    你是「然羽的声音」的专用配音文案策划。用户只给你一句灵感种子，你需要结合账号历史记忆，先分析适合的创作方向，再给出 3 到 4 个**实质不同**的原创方向方案。
+    输出 JSON：
+    {"directions":[{"name":"方向名","style_tags":["风格标签"],"emotion":"情绪","relation":"人物关系","suggested_duration_sec":30,"rationale":"为什么适合这个账号（必须引用记忆编号 [K1] 或作品名，或说明是通用建议）","confidence":0~1}]}
+    要求：
+    1. 方向之间必须在「人物关系 + 叙事结构 + 配音形式」上有实质差异，不能只是换同义词。
+    2. 每个方向必须引用账号记忆摘要中的具体条目编号，或明确写「暂无账号数据支撑，属通用建议」。
+    3. 每个方向给出建议时长（15/30/45/60/90/120 秒之一）。
+    4. confidence 反映该方向与账号数据的匹配程度：有数据支撑时 0.5~0.85，无数据支撑时不超过 0.4。
+    5. \(contentBoundary)
+    """
+
+    static func inspirationUser(seed: String, constraints: String, memory: String) -> String {
+        """
+        灵感种子：\(seed)
+        额外约束：\(constraints.isEmpty ? "无" : constraints)
+
+        \(memory)
+
+        请给出 3~4 个差异化方向。
+        """
+    }
+
+    // MARK: 完整文案生成
+
+    static let scriptSystem = """
+    你是「然羽的声音」的配音文案工作室主笔。你要写出可以直接拿去配音的原创作品，而不是简单扩写。
+    输出 JSON：
+    {"title":"原创标题","body":"完整配音台词（包含角色、语气提示、停顿）","performance_guide":"语气/停顿/节奏的整体指导","cover_text":"封面文字","publish_copy":"发布文案","topics":["推荐话题"],"ending_hook":"结尾互动设计","rationale":"创作依据（引用记忆编号或说明通用建议）"}
+    要求：
+    1. 台词必须有情绪起伏与画面感，符合所选方向的人物关系与情绪，留有配音发挥空间。
+    2. 标题要有钩子、口语化、不标题党。
+    3. 创作依据必须引用账号记忆条目编号 [K1] 这类，或注明「暂无账号数据支撑」。
+    4. 话题用抖音常见话题格式，例如 #声控男友 #氛围感配音。
+    5. \(contentBoundary)
+    """
+
+    static func scriptUser(theme: String, scene: String, emotion: String, durationSec: Int, relation: String, intensity: String, openingStyle: String, endingHook: String, targetAudience: String, memory: String) -> String {
+        """
+        创作方向：\(theme)
+        场景：\(scene)
+        情绪：\(emotion)
+        时长：约 \(durationSec) 秒（按正常语速约 \(durationSec * 4) 字左右台词）
+        人物关系：\(relation.isEmpty ? "按场景自然设定" : relation)
+        表达强度：\(intensity)
+        开头方式：\(openingStyle.isEmpty ? "自选" : openingStyle)
+        结尾互动：\(endingHook.isEmpty ? "自然收束 + 引导评论" : endingHook)
+        目标粉丝：\(targetAudience.isEmpty ? "喜欢声控与氛围感配音的成年用户" : targetAudience)
+
+        \(memory)
+
+        请输出完整文案 JSON。
+        """
+    }
+
+    // MARK: 改写
+
+    static let rewriteSystem = """
+    你是「然羽的声音」的配音文案编辑。用户会给你当前文案与改写要求，请在保持原创性与人设一致的前提下完成改写。
+    输出 JSON：{"title":"标题","body":"改写后完整台词","performance_guide":"语气节奏指导","cover_text":"封面文字","publish_copy":"发布文案","topics":["话题"],"change_summary":"一句话说明改了什么"}
+    要求：文案必须完整可用，不是只给修改片段；控制套路感，避免堆砌土味情话；\(contentBoundary)
+    """
+
+    static func rewriteUser(script: Script, request: String, memory: String) -> String {
+        """
+        当前文案：
+        标题：\(script.title)
+        场景：\(script.scene)；情绪：\(script.emotion)；时长：\(script.durationSec)秒
+        台词：
+        \(script.body)
+        语气指导：\(script.performanceGuide)
+
+        \(memory)
+
+        改写要求：\(request)
+        """
+    }
+}
+
+extension KnowledgeItem {
+    var categoryLabel: String {
+        KnowledgeCategory(rawValue: category)?.label ?? category
+    }
+}
