@@ -28,10 +28,11 @@ final class AppState: ObservableObject {
     init() {
         do {
             let url = try AppPaths.databaseURL()
-            self.db = try SQLiteDatabase(path: url.path)
-            try Migrations.migrate(db)
-            try AuthService.seedDefaultUserIfNeeded(db)
-            self.auth = AuthService(db: db)
+            let database = try SQLiteDatabase(path: url.path)
+            try Migrations.migrate(database)
+            try AuthService.seedDefaultUserIfNeeded(database)
+            self.db = database
+            self.auth = AuthService(db: database)
         } catch {
             fatalError("数据库初始化失败: \(error)")
         }
