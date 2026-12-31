@@ -4,6 +4,9 @@ final class SmokeUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        // 模拟器软件渲染大量毛玻璃卡片时，分段切换后等待界面空闲可能耗时数十秒；
+        // 默认 300 秒上限会让已全部通过的用例被判定失败，这里放宽到 15 分钟。
+        executionTimeAllowance = 900
     }
 
     private func attach(_ name: String) {
