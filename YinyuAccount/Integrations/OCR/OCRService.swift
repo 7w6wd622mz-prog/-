@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import Vision
+@preconcurrency import Vision
 import CryptoKit
 
 enum OCRError: LocalizedError {
@@ -310,7 +310,7 @@ enum OCRService {
                 switch def.kind {
                 case .number:
                     let num = parseNumber(pf.value)
-                    normalized = num.map { String(num) } ?? (pf.value ?? "")
+                    normalized = num.map { String($0) } ?? (pf.value ?? "")
                 case .percent:
                     let num = parseNumber(pf.value)
                     if let num = num, num >= 0, num <= 1 {
@@ -408,7 +408,7 @@ enum OCRService {
     }
 }
 
-final class ResumeGuard {
+final class ResumeGuard: @unchecked Sendable {
     private var done = false
     private let lock = NSLock()
     func claim() -> Bool {

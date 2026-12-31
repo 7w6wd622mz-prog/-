@@ -297,7 +297,7 @@ struct ImportView: View {
                 db: app.db, screenshot: outcome.record, screenType: screenType,
                 fields: outcome.fields, values: fieldValues
             )
-            try? KnowledgeService(db: app.db).rebuild()
+            _ = try? KnowledgeService(db: app.db).rebuild()
             app.showToast(result.message)
             doneCount += 1
             advance()

@@ -4,7 +4,8 @@ import SwiftUI
 struct YinyuAccountApp: App {
     @StateObject private var app = AppState()
 
-    var body: some Scene {
+    // 注意：工程内有业务枚举 Scene，这里必须显式写 SwiftUI.Scene 避免被遮蔽。
+    var body: some SwiftUI.Scene {
         WindowGroup {
             RootView()
                 .environmentObject(app)

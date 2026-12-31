@@ -133,7 +133,7 @@ struct WorksView: View {
     private func delete(_ id: String) {
         do {
             try WorkRepo(db: app.db).softDelete(id: id)
-            try? KnowledgeService(db: app.db).rebuild()
+            _ = try? KnowledgeService(db: app.db).rebuild()
             app.showToast("已删除作品")
             load()
         } catch {

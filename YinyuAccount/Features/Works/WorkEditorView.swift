@@ -214,7 +214,7 @@ struct WorkEditorView: View {
                 )
                 try snapRepo.insert(snapshot)
             }
-            try? KnowledgeService(db: app.db).rebuild()
+            _ = try? KnowledgeService(db: app.db).rebuild()
             app.showToast("作品已保存")
             dismiss()
         } catch {
