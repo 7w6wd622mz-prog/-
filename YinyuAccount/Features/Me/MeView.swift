@@ -30,45 +30,45 @@ struct MeView: View {
 
     private var profileCard: some View {
         GlassCard(padding: 18, glow: Theme.pink) {
-            ZStack(alignment: .topTrailing) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.candyGradient)
+                        .frame(width: 60, height: 60)
+                        .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
+                        .shadow(color: Theme.pink.opacity(0.5), radius: 14, x: 0, y: 6)
+                    Text("羽")
+                        .font(.system(size: 25, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(AuthService.defaultUsername)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.textPrimary)
+                    HStack(spacing: 5) {
+                        PulseDot(color: Theme.green, size: 5)
+                        Text("内部账号 · 数据全部保存在本机")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button {
+                    app.logout()
+                } label: {
+                    Text("退出")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.red)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(Theme.red.opacity(0.14)))
+                        .overlay(Capsule().stroke(Theme.red.opacity(0.28), lineWidth: 1))
+                }
+            }
+            .background(alignment: .topTrailing) {
                 GlowOrb(color: Theme.pink, size: 130, opacity: 0.22)
                     .offset(x: 46, y: -56)
                     .allowsHitTesting(false)
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .fill(Theme.candyGradient)
-                            .frame(width: 60, height: 60)
-                            .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
-                            .shadow(color: Theme.pink.opacity(0.5), radius: 14, x: 0, y: 6)
-                        Text("羽")
-                            .font(.system(size: 25, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(AuthService.defaultUsername)
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundStyle(Theme.textPrimary)
-                        HStack(spacing: 5) {
-                            PulseDot(color: Theme.green, size: 5)
-                            Text("内部账号 · 数据全部保存在本机")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textSecondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Button {
-                        app.logout()
-                    } label: {
-                        Text("退出")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.red)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(Theme.red.opacity(0.14)))
-                            .overlay(Capsule().stroke(Theme.red.opacity(0.28), lineWidth: 1))
-                    }
-                }
             }
         }
     }

@@ -595,7 +595,17 @@ struct AnimatedNumber: View, Animatable {
             v /= 10_000
             extra = "万"
         }
-        let number = String(format: "%.\(decimals)f", v)
+        var digits = decimals
+        if compact && decimals == 0 {
+            // 小数值自动保留有效精度，避免 18,500 被显示成「2万」
+            let scaled = abs(v)
+            if scaled < 10 { digits = 2 } else if scaled < 100 { digits = 1 }
+        }
+        var number = String(format: "%.\(digits)f", v)
+        if compact && decimals == 0 && number.contains(".") {
+            while number.hasSuffix("0") { number.removeLast() }
+            if number.hasSuffix(".") { number.removeLast() }
+        }
         return prefix + number + extra + suffix
     }
 }

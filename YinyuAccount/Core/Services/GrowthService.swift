@@ -347,7 +347,7 @@ struct GrowthService {
             var line = "「\(weekdayName(top.weekday)) · \(top.bucket.rawValue)」发布的作品综合表现约为账号均值的 \(String(format: "%.2f", score)) 倍（n=\(top.count)"
             if let mp = top.medianPlays { line += "，播放中位数 \(formatNumber(Int(mp)))" }
             line += "）"
-            if top.count < 3 { line += "，该时段样本仅 \(top.count) 条，波动可能较大，建议先作为测试起点" }
+            if top.count < 3 { line += "，该时段样本仅 \(top.count) 条，波动可能较大，建议先小范围尝试" }
             statements.append(line)
             statements.append("如果本周排期灵活，可优先把主推作品安排在 \(weekdayName(top.weekday)) \(top.bucket.recommendedClock) 左右，再回填数据验证。")
         } else {
@@ -756,7 +756,7 @@ struct GrowthService {
             var line = "发布时段：「\(weekdayName(best.weekday)) · \(best.bucket.rawValue)」综合表现约为账号均值的 \(String(format: "%.2f", score)) 倍（n=\(best.count)"
             if let mp = best.medianPlays { line += "，播放中位数 \(formatNumber(Int(mp)))" }
             line += "）"
-            if best.count < 3 { line += "，样本较少仅作测试起点" }
+            if best.count < 3 { line += "，样本较少，先当作小范围尝试" }
             diagnosis.append(line + "。")
         }
         if let cell = matrix.cells.first(where: { $0.tag == "高潜机会" }) ?? matrix.sceneSummary.first(where: { $0.tag == "高潜机会" }) {
@@ -905,7 +905,7 @@ struct GrowthService {
                     let wd = cal.component(.weekday, from: date)
                     if let slot = slots.first(where: { $0.weekday == wd }) {
                         var note = "历史 \(weekdayName(slot.weekday)) \(slot.bucket.shortLabel) 综合表现 \(String(format: "%.2f", slot.score ?? 0)) 倍（n=\(slot.count)）"
-                        if slot.count < 3 { note += "，样本较少，作为测试起点" }
+                        if slot.count < 3 { note += "，样本较少，先当作小范围尝试" }
                         schedule.append(GrowthPlanSchedule(
                             day: formatDate(date, format: "M月d日 EEE"),
                             time: "\(slot.bucket.recommendedClock) 左右（\(slot.bucket.shortLabel)）",
@@ -943,7 +943,7 @@ struct GrowthService {
             risks.append("当前仅 \(n) 条样本，所有比例与倍数都容易被单条爆款影响，建议先按最小成本测试 3~5 条再下结论。")
         }
         if let best = heatmap.bestSlots.first, best.count < 3 {
-            risks.append("最推荐时段的样本仅 \(best.count) 条，先作为测试起点，不要一次性把全部作品都压到同一个时段。")
+            risks.append("最推荐时段的样本仅 \(best.count) 条，先小范围尝试，不要一次性把全部作品都压到同一个时段。")
         }
         if matrix.note.contains("缺少场景或情绪标注") {
             risks.append("部分作品缺少场景或情绪标注，选题矩阵不完整；补齐标注后结论会更稳。")

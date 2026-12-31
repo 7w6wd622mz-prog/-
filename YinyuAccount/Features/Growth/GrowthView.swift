@@ -484,9 +484,14 @@ struct GrowthView: View {
                         }
                     }
                     Spacer()
-                    Text(String(format: "%.2f", g.confidence))
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.gold)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(String(format: "%.2f", g.confidence))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.gold)
+                        Text("置信度")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
                 }
                 if g.highlights.isEmpty && g.lowlights.isEmpty {
                     Text("暂未发现明显高于或低于账号均值的因子。可以换一个指标查看，或继续积累带标注的作品样本。")
