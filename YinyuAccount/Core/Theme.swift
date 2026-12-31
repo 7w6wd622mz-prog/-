@@ -2,6 +2,11 @@ import SwiftUI
 import UIKit
 
 enum Theme {
+    /// UI 自动化测试时关闭持续重绘的粒子背景，避免 XCTest 等待界面空闲超时
+    static var isUITestRun: Bool {
+        ProcessInfo.processInfo.environment["YINYU_DISABLE_PARTICLES"] == "1"
+    }
+
     static let bg = Color(red: 0.039, green: 0.027, blue: 0.071)          // #0A0712
     static let bgSoft = Color(red: 0.078, green: 0.059, blue: 0.125)      // #14101F
     static let card = Color(red: 0.106, green: 0.082, blue: 0.165).opacity(0.78)
@@ -50,7 +55,7 @@ struct AppBackground: View {
                 center: .bottomLeading, startRadius: 20, endRadius: 360
             )
             .ignoresSafeArea()
-            if particles {
+            if particles && !Theme.isUITestRun {
                 ParticleField()
                     .ignoresSafeArea()
                     .allowsHitTesting(false)

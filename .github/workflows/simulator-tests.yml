@@ -11,6 +11,8 @@ jobs:
   simulator-tests:
     runs-on: macos-15-intel
     timeout-minutes: 45
+    env:
+      DEVICE_ID: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,7 +49,8 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Picked simulator: $NAME ($UDID)"
 
-      - name: Run unit + UI tests on simulator
+      - name: Run unit tests (OCR + core logic)
+        id: unit
         run: |
           set -o pipefail
           xcodebuild test \
@@ -55,18 +58,41 @@ jobs:
             -scheme YinyuAccount \
             -destination "id=${{ steps.pick.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -resultBundlePath "$GITHUB_WORKSPACE/TestResults.xcresult" \
-            2>&1 | tee "$GITHUB_WORKSPACE/test.log"
+            -resultBundlePath "$GITHUB_WORKSPACE/TestResults-unit.xcresult" \
+            -only-testing:YinyuAccountTests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 300 \
+            2>&1 | tee "$GITHUB_WORKSPACE/unit-tests.log"
+
+      - name: Run UI smoke test (login + tabs)
+        id: uitest
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project YinyuAccount.xcodeproj \
+            -scheme YinyuAccount \
+            -destination "id=${{ steps.pick.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$GITHUB_WORKSPACE/TestResults-ui.xcresult" \
+            -only-testing:YinyuAccountUITests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 300 \
+            2>&1 | tee "$GITHUB_WORKSPACE/ui-tests.log"
 
       - name: Export XCTest screenshots
         if: always()
         run: |
           mkdir -p "$GITHUB_WORKSPACE/screenshots"
-          if [ -d "$GITHUB_WORKSPACE/TestResults.xcresult" ]; then
+          for R in "$GITHUB_WORKSPACE"/TestResults-*.xcresult; do
+            [ -d "$R" ] || continue
+            echo "== exporting $R"
             xcrun xcresulttool export attachments \
-              --path "$GITHUB_WORKSPACE/TestResults.xcresult" \
+              --path "$R" \
               --output-path "$GITHUB_WORKSPACE/screenshots" || true
-          fi
+          done
           ls -la "$GITHUB_WORKSPACE/screenshots"
 
       - name: Capture extra simulator screenshots (login + dashboard)
@@ -102,11 +128,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload test log
+      - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: simulator-test-log
-          path: test.log
+          name: simulator-test-logs
+          path: |
+            unit-tests.log
+            ui-tests.log
           if-no-files-found: warn
           retention-days: 14

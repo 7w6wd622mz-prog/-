@@ -17,6 +17,8 @@ final class SmokeUITests: XCTestCase {
     func testLoginAndAllTabs() {
         let app = XCUIApplication()
         app.launchArguments = ["-session_valid", "NO"]
+        // 关闭持续重绘的装饰性粒子动画，避免 XCTest 等待界面空闲超时
+        app.launchEnvironment["YINYU_DISABLE_PARTICLES"] = "1"
         app.launch()
 
         // 1. 登录页
