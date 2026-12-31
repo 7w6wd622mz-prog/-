@@ -139,11 +139,10 @@ struct StudioService {
         try scriptRepo.save(script)
         try saveVersion(script: script, summary: "AI 生成", versionNo: 1)
 
-        if let optionId = optionId, let sessionId = sessionId {
+        if let optionId = optionId {
             try? inspirationRepo.markSelected(optionId: optionId)
             try? inspirationRepo.linkScript(optionId: optionId, scriptId: script.id)
         }
-        _ = sessionId
 
         if let rationale = result.rationale, !rationale.isEmpty {
             script.performanceGuide = script.performanceGuide + "\n\n【创作依据】\(rationale)"

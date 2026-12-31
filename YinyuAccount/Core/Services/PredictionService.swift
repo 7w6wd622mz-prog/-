@@ -4,7 +4,7 @@ struct PredictionTrack {
     var settledCount: Int
     var hitRate: Double?
     var avgPctError: Double?
-    var byLevel: [String: LevelTrack]
+    var byLevel: [LevelTrack]
     var modelVersion: String
 }
 
@@ -213,7 +213,7 @@ struct PredictionService {
     }
 
     private func setSetting(_ key: String, _ value: String) {
-        try? db.run("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)", [key, value, Date()])
+        _ = try? db.run("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)", [key, value, Date()])
     }
 
     private func calibrationFactor(level: String) -> Double {

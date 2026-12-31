@@ -50,10 +50,6 @@ struct AnalysisService {
         let n = avg.sampleSize
 
         let plays = Double(snapshot.plays ?? 0)
-        let likes = Double(snapshot.likes ?? 0)
-        let comments = Double(snapshot.comments ?? 0)
-        let shares = Double(snapshot.shares ?? 0)
-        let collects = Double(snapshot.collects ?? 0)
         let engage = snapshot.engageRate ?? 0
         let follow = snapshot.followRate ?? 0
         let completion = snapshot.completionRate ?? 0

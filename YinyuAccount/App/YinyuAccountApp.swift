@@ -128,7 +128,3 @@ enum AppPaths {
         return url
     }
 }
-
-enum ID {
-    static func new() -> String { UUID().uuidString }
-}

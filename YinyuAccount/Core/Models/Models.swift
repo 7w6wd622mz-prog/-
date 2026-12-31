@@ -1,5 +1,9 @@
 import Foundation
 
+enum ID {
+    static func new() -> String { UUID().uuidString }
+}
+
 // MARK: - 业务枚举
 
 enum Scene: String, CaseIterable, Identifiable {
@@ -375,7 +379,8 @@ struct KnowledgeItem: Identifiable, Codable, Hashable {
 // MARK: - 灵感扩展
 
 struct InspirationDirection: Identifiable, Codable, Hashable {
-    var id: String = ID.new()
+    // 注意：Identifiable 会合成嵌套的 ID = String，这里必须用 UUID 而不是 ID.new()，否则会被遮蔽。
+    var id: String = UUID().uuidString
     var name: String
     var styleTags: [String]
     var emotion: String
