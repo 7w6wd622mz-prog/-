@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - yinyu-ios
   workflow_dispatch:
 
 jobs:
