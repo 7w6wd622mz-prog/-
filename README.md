@@ -7,7 +7,10 @@
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
 
-> ⚠️ 未在 Xcode 中编译验证：本工程在 Linux 沙箱中生成，仅做过 Swift 语法解析，没有 macOS / Xcode 环境做完整类型检查与构建。首次在 Mac 或 GitHub Actions 上构建如遇编译错误，属于需要修正的问题，不代表功能验收通过。
+> ⚠️ 构建验证状态（如实说明）：
+> - 已通过：全部 Swift 文件语法解析；纯逻辑层（模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 截图导入 / AI 客户端）在 Linux 上用 Swift 5.10 做了真实类型检查，并跑了 17 项运行时测试（全部通过），见 `scripts/linux-check/run.sh`。
+> - 已修复的编译错误：`InspirationDirection.id` 被 `Identifiable` 的 `ID` 类型遮蔽；`PredictionTrack.byLevel` 类型与赋值/视图不一致。
+> - **未验证**：SwiftUI 界面层与 Vision / Keychain / Charts 相关代码尚未经过 Xcode 类型检查，也没有做过模拟器或真机运行。首次 macOS 构建仍可能报错。
 
 ---
 
@@ -35,6 +38,14 @@ bash scripts/build_unsigned_ipa.sh
 
 前提：Xcode 16+（工程使用 objectVersion 77 的 FileSystemSynchronizedRootGroup）。
 
+### 逻辑层回归检查（无需 Mac）
+
+```bash
+SWIFTC=/path/to/swiftc bash scripts/linux-check/run.sh
+```
+
+只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算。
+
 ---
 
 ## 二、目录结构
@@ -44,6 +55,7 @@ YinyuAccount/
 ├── YinyuAccount.xcodeproj/          # 工程文件（objectVersion 77）
 ├── .github/workflows/build-ipa.yml  # 自动构建未签名 IPA
 ├── scripts/build_unsigned_ipa.sh    # 本地构建脚本
+├── scripts/linux-check/             # Linux 逻辑层类型检查 + 运行时回归测试
 └── YinyuAccount/
     ├── App/YinyuAccountApp.swift        # 入口、AppState、RootView、路径
     ├── Core/
