@@ -67,6 +67,38 @@ final class SmokeUITests: XCTestCase {
             app.swipeDown()
             sleep(1)
 
+            // 2.1 高低作品对比（自动挑选高/低质量作品并给归因）
+            let compareEntry = app.descendants(matching: .any).matching(identifier: "comparison_entry").firstMatch
+            if compareEntry.waitForExistence(timeout: 8) {
+                if !compareEntry.isHittable {
+                    app.swipeDown()
+                    sleep(1)
+                }
+                compareEntry.tap()
+                XCTAssertTrue(app.navigationBars["高低作品对比"].waitForExistence(timeout: 10), "未进入高低作品对比页")
+                let compareMarker = app.staticTexts["自动对比结论"].firstMatch
+                if !compareMarker.waitForExistence(timeout: 120) {
+                    app.swipeUp()
+                    _ = compareMarker.waitForExistence(timeout: 20)
+                }
+                XCTAssertTrue(compareMarker.exists, "高低作品对比未加载出结论")
+                sleep(1)
+                attach("02_compare_1")
+                app.swipeUp()
+                sleep(1)
+                attach("02_compare_2")
+                app.swipeUp()
+                sleep(1)
+                attach("02_compare_3")
+                let compareBack = app.navigationBars["高低作品对比"].buttons.element(boundBy: 0)
+                if compareBack.exists {
+                    compareBack.tap()
+                    sleep(1)
+                }
+            } else {
+                attach("02_compare_entry_missing")
+            }
+
             let growthTabs: [(name: String, marker: String)] = [
                 ("爆款基因", "分析指标"),
                 ("选题矩阵", "选题机会四象限"),

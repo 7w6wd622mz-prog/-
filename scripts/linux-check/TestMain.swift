@@ -66,6 +66,62 @@ struct TestMain {
     }
 
 
+    static func makeComparisonDB() throws -> SQLiteDatabase {
+        let path = "/tmp/yinyu-linux-check-compare.sqlite"
+        try? FileManager.default.removeItem(atPath: path)
+        let db = try SQLiteDatabase(path: path)
+        try Migrations.migrate(db)
+        let workRepo = WorkRepo(db: db)
+        let snapRepo = SnapshotRepo(db: db)
+        let now = Date()
+
+        func add(_ id: String, title: String, scene: String, emotion: String, opening: String, hour: Int,
+                 duration: Int, daysAgo: Int, topics: [String], plays: Int, likes: Int, comments: Int,
+                 shares: Int, collects: Int, gained: Int, completion: Double, hoursAgo: Double? = nil) throws {
+            let publish: Date?
+            if let h = hoursAgo {
+                publish = now.addingTimeInterval(-h * 3600)
+            } else {
+                var comps = Calendar.current.dateComponents([.year, .month, .day], from: now)
+                comps.hour = hour
+                comps.minute = 0
+                comps.second = 0
+                let day = Calendar.current.date(from: comps)
+                publish = day.flatMap { Calendar.current.date(byAdding: .day, value: -daysAgo, to: $0) }
+            }
+            let w = Work(id: id, platformWorkId: nil, title: title, dedupeKey: "dk-\(id)",
+                         publishTime: publish, durationSec: duration, topics: topics.map { "#\($0)" },
+                         scene: scene, emotion: emotion, openingStyle: opening, coverText: nil, scriptId: nil,
+                         source: "manual", createdAt: publish ?? now, updatedAt: publish ?? now, deletedAt: nil)
+            try workRepo.save(w)
+            let s = MetricSnapshot(id: "s-\(id)", workId: id, capturedAt: now, plays: plays, likes: likes,
+                                   comments: comments, shares: shares, collects: collects,
+                                   followersGained: gained, followersLost: 1, completionRate: completion,
+                                   avgWatchSec: 10, source: "manual", screenshotId: nil,
+                                   fieldConfidence: 1.0, isCurrent: true)
+            try snapRepo.insert(s)
+        }
+
+        try add("cmp-high", title: "姐姐今天只许想我｜撒娇名场面", scene: "粘人小狗", emotion: "撒娇", opening: "耳边低语",
+                hour: 20, duration: 28, daysAgo: 2, topics: ["撒娇", "声控男友", "粘人小狗", "晚安"],
+                plays: 50000, likes: 6000, comments: 800, shares: 1500, collects: 3000, gained: 600, completion: 0.45)
+        try add("cmp-low", title: "年下弟弟的早安问候", scene: "年下弟弟", emotion: "温柔", opening: "场景描写",
+                hour: 9, duration: 55, daysAgo: 3, topics: ["年下弟弟", "早安"],
+                plays: 800, likes: 12, comments: 1, shares: 1, collects: 4, gained: 1, completion: 0.12)
+        for (i, p) in [12000, 14000, 15000, 16000].enumerated() {
+            try add("cmp-mid-\(i)", title: "午后的耳机约会\(i)", scene: "声控男友", emotion: "心动", opening: "提问式",
+                    hour: 21, duration: 40, daysAgo: 6 + i * 2, topics: ["声控男友", "耳机", "心动"],
+                    plays: p, likes: p / 20, comments: p / 200, shares: p / 300, collects: p / 40,
+                    gained: max(1, p / 150), completion: 0.30)
+        }
+        // 2 小时前刚发布的高播放作品：发布不足 24 小时，应被排除，不能当作高质量作品
+        try add("cmp-fresh", title: "刚发布的新作品", scene: "粘人小狗", emotion: "撒娇", opening: "直给",
+                hour: 10, duration: 25, daysAgo: 0, topics: ["撒娇", "新作"],
+                plays: 999999, likes: 88888, comments: 7777, shares: 6666, collects: 5555, gained: 9999,
+                completion: 0.6, hoursAgo: 2)
+        return db
+    }
+
     // MARK: - 截图解析 / 导入测试辅助
 
     static func blk(_ text: String, _ x: Double, _ y: Double, _ w: Double = 0.2, _ h: Double = 0.018) -> OCRBlock {
@@ -106,8 +162,8 @@ struct TestMain {
             let db = try SQLiteDatabase(path: path)
             try Migrations.migrate(db)
             let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table'")
-            check(tables.count >= 20, "迁移建表", "tables=\(tables.count)")
-            check(db.userVersion == 2, "迁移版本", "version=\(db.userVersion)")
+            check(tables.count >= 21, "迁移建表", "tables=\(tables.count)")
+            check(db.userVersion == 3, "迁移版本", "version=\(db.userVersion)")
 
             let workRepo = WorkRepo(db: db)
             let snapRepo = SnapshotRepo(db: db)
@@ -538,6 +594,70 @@ struct TestMain {
             let intr = ScreenshotParser.parse(blocks: interestBlocksMerged)
             check(pv(intr, "fan_interest_list") == "随拍/二次元/游戏/剧情/明星/时尚/动物", "单块：兴趣列表拆分", "list=\(pv(intr, "fan_interest_list") ?? "nil")")
             check(pv(intr, "fan_search_1") == "民国风 568" && pv(intr, "fan_search_2") == "少帅 478", "粉丝兴趣：常搜词解析", "s1=\(pv(intr, "fan_search_1") ?? "nil") s2=\(pv(intr, "fan_search_2") ?? "nil")")
+
+            // MARK: 高低作品对比（独立样本库）
+            let cdb = try makeComparisonDB()
+            let cs = ComparisonService(db: cdb)
+            let cmp = try cs.analyze(periodDays: 30)
+            check(cmp.high.workId == "cmp-high", "对比：自动选出高质量作品", "high=\(cmp.high.workId) title=\(cmp.high.title)")
+            check(cmp.low.workId == "cmp-low", "对比：自动选出低质量作品", "low=\(cmp.low.workId) title=\(cmp.low.title)")
+            check(cmp.poolSize == 6 && cmp.excludedRecentCount == 1, "对比：样本量与排除新作品", "pool=\(cmp.poolSize) excluded=\(cmp.excludedRecentCount)")
+            check(cmp.highScore.index > 150 && cmp.lowScore.index < 60, "对比：综合指数", "high=\(String(format: "%.1f", cmp.highScore.index)) low=\(String(format: "%.1f", cmp.lowScore.index))")
+            if let pm = cmp.metrics.first(where: { $0.key == "plays" }) {
+                check(pm.verdict.contains("62.5"), "对比：播放倍数", "verdict=\(pm.verdict) high=\(pm.highText) low=\(pm.lowText)")
+            } else {
+                check(false, "对比：播放指标存在", "missing")
+            }
+            check(cmp.metrics.contains(where: { $0.key == "engage_rate" }) && cmp.metrics.contains(where: { $0.key == "follow_rate" }) && cmp.metrics.contains(where: { $0.key == "completion_rate" }), "对比：互动/涨粉/完播指标行", "metrics=\(cmp.metrics.map { $0.key })")
+            if let sceneF = cmp.factors.first(where: { $0.dimension == "场景" }) {
+                check(sceneF.different && sceneF.note.contains("粘人小狗") && sceneF.note.contains("年下弟弟"), "对比：场景差异因子", sceneF.note)
+                check(sceneF.evidence?.contains("n=") == true, "对比：内容维度带样本量", sceneF.evidence ?? "nil")
+            } else {
+                check(false, "对比：场景因子存在", "missing")
+            }
+            check(cmp.factors.first(where: { $0.dimension == "发布时段" })?.different == true, "对比：发布时段差异")
+            let cmpCats = cmp.reasons.map { $0.category }
+            check(cmp.reasons.count >= 3 && cmpCats.first == "流量", "对比：归因排序（流量居首）", "cats=\(cmpCats)")
+            check(cmpCats.contains("互动") && cmpCats.contains("涨粉") && cmpCats.contains("完播"), "对比：互动/涨粉/完播归因", "cats=\(cmpCats)")
+            check(cmp.actions.count >= 4, "对比：可执行建议", "actions=\(cmp.actions.count)")
+            check(cmp.caveats.contains(where: { $0.contains("排除") || $0.contains("不足 24 小时") }), "对比：样本局限说明", "caveats=\(cmp.caveats.count)")
+            check(cmp.headline.contains("综合指数最高") && cmp.headline.contains("播放"), "对比：一句话结论", cmp.headline)
+            check(cmp.confidence > 0 && cmp.confidence <= 0.6, "对比：置信度上限", "conf=\(cmp.confidence)")
+            let cmpEncoded = JSONCoding.encode(cmp)
+            let cmpDecoded = JSONCoding.decode(WorkComparison.self, from: cmpEncoded)
+            check(cmpDecoded?.high.workId == "cmp-high" && cmpDecoded?.low.workId == "cmp-low" && cmpDecoded?.metrics.count == cmp.metrics.count, "对比：结果 JSON 往返", "ok=\(cmpDecoded != nil)")
+            // AI 结果宽松解码
+            let cmpAIJSON = "{\"summary\":\"测试结论\",\"reasons\":[{\"title\":\"播放差距\",\"detail\":\"高作品播放远高于低作品\",\"evidence\":\"50000 vs 800\",\"confidence\":0.6}],\"actions\":[\"复刻结构\"],\"caveats\":[\"仅两条作品\"]}"
+            let cmpAI = JSONCoding.decode(ComparisonAIResult.self, from: cmpAIJSON)
+            check(cmpAI?.summary == "测试结论" && cmpAI?.reasons?.count == 1 && cmpAI?.actions?.count == 1 && cmpAI?.caveats?.count == 1, "对比：AI 结果宽松解码", "ai=\(cmpAI?.summary ?? "nil")")
+            // 未配置 AI 不生成、不落库
+            do {
+                _ = try await cs.generateAIReport(comparison: cmp, ai: AIService(db: cdb, settings: .default))
+                check(false, "对比：未配置AI不生成", "不应成功")
+            } catch {
+                check(true, "对比：未配置AI不生成", "\(error.localizedDescription)")
+            }
+            check(try cs.latestReport() == nil, "对比：未配置AI无报告落库")
+            // 报告落库与回读
+            let cmpReport = ComparisonReport(id: ID.new(), createdAt: Date(), periodDays: 30, poolSize: cmp.poolSize,
+                                             highWorkId: cmp.high.workId, lowWorkId: cmp.low.workId,
+                                             localJson: cmpEncoded, aiJson: cmpAI.map { JSONCoding.encode($0) },
+                                             confidence: cmp.confidence, sampleSize: cmp.sampleSize,
+                                             modelVersion: "deepseek-chat", aiUsed: true)
+            try ComparisonRepo(db: cdb).save(cmpReport)
+            let cmpLatest = try cs.latestReport()
+            check(cmpLatest?.highWorkId == "cmp-high" && cmpLatest?.lowWorkId == "cmp-low" && cmpLatest?.aiUsed == true && cmpLatest?.localJson == cmpEncoded, "对比：报告落库与回读", "id=\(cmpLatest?.id ?? "nil")")
+            // 空库拒算
+            let cmpEmptyPath = "/tmp/yinyu-linux-check-compare-empty.sqlite"
+            try? FileManager.default.removeItem(atPath: cmpEmptyPath)
+            let cmpEmpty = try SQLiteDatabase(path: cmpEmptyPath)
+            try Migrations.migrate(cmpEmpty)
+            do {
+                _ = try ComparisonService(db: cmpEmpty).analyze(periodDays: 30)
+                check(false, "对比：空库拒算", "不应成功")
+            } catch {
+                check(true, "对比：空库拒算", "\(error.localizedDescription)")
+            }
 
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"

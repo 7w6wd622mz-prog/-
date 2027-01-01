@@ -13,10 +13,12 @@ final class CoreLogicTests: XCTestCase {
     func testMigrationsAndAuth() throws {
         let db = try makeDB()
         let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table'")
-        XCTAssertGreaterThanOrEqual(tables.count, 20, "迁移应建出 20 张表（含增长报告表）")
-        XCTAssertEqual(db.userVersion, 2, "迁移版本应为 v2")
+        XCTAssertGreaterThanOrEqual(tables.count, 21, "迁移应建出 21 张表（含增长报告表与高低对比报告表）")
+        XCTAssertEqual(db.userVersion, 3, "迁移版本应为 v3")
         let growthTable = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='growth_reports'")
         XCTAssertFalse(growthTable.isEmpty, "growth_reports 表应存在")
+        let compareTable = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='work_comparisons'")
+        XCTAssertFalse(compareTable.isEmpty, "work_comparisons 表应存在")
 
         try AuthService.seedDefaultUserIfNeeded(db)
         let auth = AuthService(db: db)
@@ -479,5 +481,131 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(num(r, "danmaku") ?? -1, 0)
         XCTAssertEqual(num(r, "completion_rate") ?? -1, 0.0912, accuracy: 0.0001)
         XCTAssertEqual(num(r, "bounce_rate_2s") ?? -1, 0.4131, accuracy: 0.0001)
+    }
+
+    // MARK: - 高低作品对比（自动挑选 + 归因 + 落库）
+
+    func testComparisonAnalysisAndPersistence() async throws {
+        let db = try makeDB()
+        let now = Date()
+
+        func addWork(_ id: String, title: String, scene: String, emotion: String, opening: String, hour: Int,
+                     duration: Int, daysAgo: Int, topics: [String], plays: Int, likes: Int, comments: Int,
+                     shares: Int, collects: Int, gained: Int, completion: Double, hoursAgo: Double? = nil) throws {
+            let publish: Date?
+            if let h = hoursAgo {
+                publish = now.addingTimeInterval(-h * 3600)
+            } else {
+                var comps = Calendar.current.dateComponents([.year, .month, .day], from: now)
+                comps.hour = hour
+                comps.minute = 0
+                comps.second = 0
+                let day = Calendar.current.date(from: comps)
+                publish = day.flatMap { Calendar.current.date(byAdding: .day, value: -daysAgo, to: $0) }
+            }
+            let work = Work(id: id, platformWorkId: nil, title: title, dedupeKey: "dk-\(id)",
+                            publishTime: publish, durationSec: duration, topics: topics.map { "#\($0)" },
+                            scene: scene, emotion: emotion, openingStyle: opening, coverText: nil, scriptId: nil,
+                            source: "manual", createdAt: publish ?? now, updatedAt: publish ?? now, deletedAt: nil)
+            try WorkRepo(db: db).save(work)
+            let snap = MetricSnapshot(id: "s-\(id)", workId: id, capturedAt: now, plays: plays, likes: likes,
+                                      comments: comments, shares: shares, collects: collects,
+                                      followersGained: gained, followersLost: 1, completionRate: completion,
+                                      avgWatchSec: 10, source: "manual", screenshotId: nil,
+                                      fieldConfidence: 1.0, isCurrent: true)
+            try SnapshotRepo(db: db).insert(snap)
+        }
+
+        try addWork("cmp-high", title: "姐姐今天只许想我｜撒娇名场面", scene: "粘人小狗", emotion: "撒娇", opening: "耳边低语",
+                    hour: 20, duration: 28, daysAgo: 2, topics: ["撒娇", "声控男友", "粘人小狗", "晚安"],
+                    plays: 50000, likes: 6000, comments: 800, shares: 1500, collects: 3000, gained: 600, completion: 0.45)
+        try addWork("cmp-low", title: "年下弟弟的早安问候", scene: "年下弟弟", emotion: "温柔", opening: "场景描写",
+                    hour: 9, duration: 55, daysAgo: 3, topics: ["年下弟弟", "早安"],
+                    plays: 800, likes: 12, comments: 1, shares: 1, collects: 4, gained: 1, completion: 0.12)
+        for (i, p) in [12000, 14000, 15000, 16000].enumerated() {
+            try addWork("cmp-mid-\(i)", title: "午后的耳机约会\(i)", scene: "声控男友", emotion: "心动", opening: "提问式",
+                        hour: 21, duration: 40, daysAgo: 6 + i * 2, topics: ["声控男友", "耳机", "心动"],
+                        plays: p, likes: p / 20, comments: p / 200, shares: p / 300, collects: p / 40,
+                        gained: max(1, p / 150), completion: 0.30)
+        }
+        // 2 小时前刚发布的高播放作品：发布不足 24 小时，应被排除
+        try addWork("cmp-fresh", title: "刚发布的新作品", scene: "粘人小狗", emotion: "撒娇", opening: "直给",
+                    hour: 10, duration: 25, daysAgo: 0, topics: ["撒娇", "新作"],
+                    plays: 999999, likes: 88888, comments: 7777, shares: 6666, collects: 5555, gained: 9999,
+                    completion: 0.6, hoursAgo: 2)
+
+        let service = ComparisonService(db: db)
+        let cmp = try service.analyze(periodDays: 30)
+        XCTAssertEqual(cmp.high.workId, "cmp-high", "自动选出高质量作品")
+        XCTAssertEqual(cmp.low.workId, "cmp-low", "自动选出低质量作品")
+        XCTAssertEqual(cmp.poolSize, 6)
+        XCTAssertEqual(cmp.excludedRecentCount, 1, "发布不足 24 小时的作品应被排除")
+        XCTAssertGreaterThan(cmp.highScore.index, 150)
+        XCTAssertLessThan(cmp.lowScore.index, 60)
+        let playsMetric = try XCTUnwrap(cmp.metrics.first { $0.key == "plays" })
+        XCTAssertTrue(playsMetric.verdict.contains("62.5"), "播放倍数应为 62.5 倍，实际=\(playsMetric.verdict)")
+        XCTAssertNotNil(cmp.metrics.first { $0.key == "engage_rate" })
+        XCTAssertNotNil(cmp.metrics.first { $0.key == "follow_rate" })
+        XCTAssertNotNil(cmp.metrics.first { $0.key == "completion_rate" })
+        let sceneFactor = try XCTUnwrap(cmp.factors.first { $0.dimension == "场景" })
+        XCTAssertTrue(sceneFactor.different)
+        XCTAssertTrue(sceneFactor.note.contains("粘人小狗") && sceneFactor.note.contains("年下弟弟"))
+        XCTAssertTrue(sceneFactor.evidence?.contains("n=") == true, "内容维度应带样本量")
+        XCTAssertEqual(cmp.factors.first { $0.dimension == "发布时段" }?.different, true)
+        let cats = cmp.reasons.map { $0.category }
+        XCTAssertGreaterThanOrEqual(cmp.reasons.count, 3)
+        XCTAssertEqual(cats.first, "流量", "播放差距最大应排第一，实际=\(cats)")
+        XCTAssertTrue(cats.contains("互动") && cats.contains("涨粉") && cats.contains("完播"), "实际=\(cats)")
+        XCTAssertGreaterThanOrEqual(cmp.actions.count, 4)
+        XCTAssertTrue(cmp.caveats.contains { $0.contains("排除") || $0.contains("不足 24 小时") })
+        XCTAssertTrue(cmp.headline.contains("综合指数最高") && cmp.headline.contains("播放"))
+        XCTAssertGreaterThan(cmp.confidence, 0)
+        XCTAssertLessThanOrEqual(cmp.confidence, 0.6)
+
+        // JSON 往返
+        let encoded = JSONCoding.encode(cmp)
+        let decoded = try XCTUnwrap(JSONCoding.decode(WorkComparison.self, from: encoded))
+        XCTAssertEqual(decoded.high.workId, "cmp-high")
+        XCTAssertEqual(decoded.low.workId, "cmp-low")
+        XCTAssertEqual(decoded.metrics.count, cmp.metrics.count)
+
+        // AI 未配置：拒生成且不落库
+        do {
+            _ = try await service.generateAIReport(comparison: cmp, ai: AIService(db: db, settings: .default))
+            XCTFail("未配置 AI 不应生成对比报告")
+        } catch {
+            XCTAssertNotNil(error)
+        }
+        XCTAssertNil(try service.latestReport(), "未配置 AI 时不应有报告落库")
+
+        // 报告读写
+        let aiJSON = "{\"summary\":\"测试结论\",\"reasons\":[{\"title\":\"播放差距\",\"detail\":\"高作品播放远高于低作品\",\"evidence\":\"50000 vs 800\",\"confidence\":0.6}],\"actions\":[\"复刻结构\"],\"caveats\":[\"仅两条作品\"]}"
+        let aiResult = try XCTUnwrap(JSONCoding.decode(ComparisonAIResult.self, from: aiJSON))
+        XCTAssertEqual(aiResult.summary, "测试结论")
+        XCTAssertEqual(aiResult.reasons?.count, 1)
+        let report = ComparisonReport(id: ID.new(), createdAt: Date(), periodDays: 30, poolSize: cmp.poolSize,
+                                      highWorkId: cmp.high.workId, lowWorkId: cmp.low.workId,
+                                      localJson: encoded, aiJson: JSONCoding.encode(aiResult),
+                                      confidence: cmp.confidence, sampleSize: cmp.sampleSize,
+                                      modelVersion: "deepseek-chat", aiUsed: true)
+        try ComparisonRepo(db: db).save(report)
+        let latest = try XCTUnwrap(service.latestReport())
+        XCTAssertEqual(latest.highWorkId, "cmp-high")
+        XCTAssertEqual(latest.lowWorkId, "cmp-low")
+        XCTAssertTrue(latest.aiUsed)
+        XCTAssertEqual(latest.localJson, encoded)
+
+        // 空库拒算
+        let empty = try makeDB()
+        do {
+            _ = try ComparisonService(db: empty).analyze(periodDays: 30)
+            XCTFail("空库不应生成对比")
+        } catch {
+            XCTAssertNotNil(error)
+        }
+
+        // 清空业务数据后对比报告一并移除
+        try BackupService(db: db).clearBusinessData()
+        XCTAssertNil(try service.latestReport())
     }
 }

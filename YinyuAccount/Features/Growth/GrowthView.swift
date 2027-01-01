@@ -23,6 +23,7 @@ struct GrowthView: View {
         ScrollView {
             VStack(spacing: 16) {
                 goalHero
+                comparisonEntryCard
                 periodPicker
                 GlassSegmentedPicker(options: segmentTitles, selection: $segment)
                 if let loadError = loadError {
@@ -55,6 +56,35 @@ struct GrowthView: View {
                 onSave: { newGoal in saveGoal(newGoal) }
             )
         }
+    }
+
+    // MARK: - 高低作品对比入口
+
+    private var comparisonEntryCard: some View {
+        NavigationLink {
+            ComparisonView()
+        } label: {
+            GlassCard(padding: 16, glow: Theme.gold) {
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "arrow.left.arrow.right", gradient: Theme.goldGradient, size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("高低作品对比")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("自动挑出近期一个高质量作品和一个低质量作品，对比指标与内容差异，找出具体原因")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.gold)
+                }
+            }
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityIdentifier("comparison_entry")
     }
 
     // MARK: - 顶部目标卡

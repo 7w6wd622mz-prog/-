@@ -1,7 +1,7 @@
 import Foundation
 
 enum Migrations {
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     static func migrate(_ db: SQLiteDatabase) throws {
         if db.userVersion < 1 {
@@ -12,7 +12,32 @@ enum Migrations {
             try db.exec(SchemaV2.sql)
             db.userVersion = 2
         }
+        if db.userVersion < 3 {
+            try db.exec(SchemaV3.sql)
+            db.userVersion = 3
+        }
     }
+}
+
+/// v3：只新增高/低质量作品对比报告表，不改动任何已有表与数据（更新保留历史记录）
+enum SchemaV3 {
+    static let sql = """
+    CREATE TABLE IF NOT EXISTS work_comparisons (
+      id            TEXT PRIMARY KEY,
+      created_at    INTEGER NOT NULL,
+      period_days   INTEGER NOT NULL,
+      pool_size     INTEGER NOT NULL,
+      high_work_id  TEXT NOT NULL,
+      low_work_id   TEXT NOT NULL,
+      local_json    TEXT NOT NULL,
+      ai_json       TEXT,
+      confidence    REAL NOT NULL,
+      sample_size   INTEGER NOT NULL,
+      model_version TEXT,
+      ai_used       INTEGER DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_comparison_time ON work_comparisons(created_at DESC);
+    """
 }
 
 /// v2：只新增增长报告表，不改动任何已有表与数据（更新保留历史记录）

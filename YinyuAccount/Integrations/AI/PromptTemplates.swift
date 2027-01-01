@@ -230,6 +230,54 @@ struct GrowthAIResult: Codable {
     }
 }
 
+/// 高/低质量作品对比的 AI 深入归因结果（宽松解码）
+struct ComparisonAIReason: Codable, Hashable {
+    var title: String
+    var detail: String
+    var evidence: String?
+    var confidence: Double?
+
+    init(title: String, detail: String, evidence: String? = nil, confidence: Double? = nil) {
+        self.title = title
+        self.detail = detail
+        self.evidence = evidence
+        self.confidence = confidence
+    }
+
+    enum CodingKeys: String, CodingKey { case title, detail, evidence, confidence }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.flexString(.title) ?? ""
+        detail = c.flexString(.detail) ?? ""
+        evidence = c.flexString(.evidence)
+        confidence = c.flexDouble(.confidence)
+    }
+}
+
+struct ComparisonAIResult: Codable {
+    var summary: String?
+    var reasons: [ComparisonAIReason]?
+    var actions: [String]?
+    var caveats: [String]?
+
+    enum CodingKeys: String, CodingKey { case summary, reasons, actions, caveats }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.flexString(.summary)
+        if let arr = try? c.decode([ComparisonAIReason].self, forKey: .reasons) {
+            reasons = arr.filter { !($0.title.isEmpty && $0.detail.isEmpty) }
+        } else if let strs = c.flexStringArray(.reasons) {
+            reasons = strs.map { ComparisonAIReason(title: $0, detail: "") }
+        } else {
+            reasons = nil
+        }
+        actions = c.flexStringArray(.actions)
+        caveats = c.flexStringArray(.caveats)
+    }
+}
+
 // MARK: - Prompt 模板
 
 enum PromptTemplates {
@@ -462,6 +510,30 @@ enum PromptTemplates {
         \(context)
 
         请基于这些事实输出增长策略 JSON。
+        """
+    }
+
+    // MARK: 高/低质量作品对比归因
+
+    static let comparisonSystem = """
+    你是「然羽的声音」账号的内容复盘顾问。用户会给你同一账号近期自动选出的两条作品：一条综合表现最高（高质量）与一条最低（低质量），以及它们的本地统计数据、指标对比与内容特征差异。
+    请对比这两条作品，分析具体原因并给出可执行建议。输出 JSON：
+    {"summary":"两三句总结论：差距有多大、最可能的原因是什么","reasons":[{"title":"原因标题","detail":"结合两条作品数据的具体解释","evidence":"引用的数字/维度","confidence":0~1}],"actions":["可执行建议"],"caveats":["不确定性与样本局限"]}
+    要求：
+    1. 每条原因必须引用给出的数字（播放、点赞、评论、分享、收藏、互动率、涨粉率、完播率、时长、发布时段等）与样本量，或明确写「样本不足，属待验证假设」；
+    2. 只有两条作品（n=1 vs n=1），只能作为待验证假设，不得把相关当因果；如果给出的账号历史统计（如场景/时段的 lift 与样本量）支持某维度，请注明样本量，n 小于 2 时说明仅作参考；
+    3. 严禁编造未提供的播放量、粉丝数、实时热点或平台规则；不得预测未发布作品的播放量或涨粉数；
+    4. reasons 给 3~5 条并按可能性从高到低排序，不要照抄本地规则原句；actions 给 3~5 条 30 分钟内可开始执行的建议；
+    5. 若两条作品综合指数差距很小，或缺失完播率/涨粉率等指标，必须在 caveats 第一条指出结论不稳定；
+    6. \(contentBoundary)
+    """
+
+    static func comparisonUser(context: String) -> String {
+        """
+        以下是同一账号两条作品（高质量 vs 低质量）的对比事实（全部来自本地统计，未提供的数字请勿虚构）：
+        \(context)
+
+        请基于这些事实输出对比归因 JSON。
         """
     }
 

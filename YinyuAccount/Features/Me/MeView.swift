@@ -155,7 +155,7 @@ struct MeView: View {
                 Text("关于")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("音羽陪跑账号分析 v1.2 · 仅供内部使用\n主题：黑金为主，金色为辅\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣（配置 DeepSeek 后再补充结构化，只发文字不发原图）\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
+                Text("音羽陪跑账号分析 v1.3 · 仅供内部使用\n主题：黑金为主，金色为辅\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣（配置 DeepSeek 后再补充结构化，只发文字不发原图）\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪 / 高低作品对比（自动挑选最高与最低分作品对比原因）\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
                     .font(.caption2)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
