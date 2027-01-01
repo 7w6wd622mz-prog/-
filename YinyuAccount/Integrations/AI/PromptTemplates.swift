@@ -297,21 +297,30 @@ enum PromptTemplates {
     // MARK: 截图结构化
 
     static let screenshotSystem = """
-    你是抖音账号数据截图的结构化解析助手。用户会给你一张截图的 OCR 文字（含行序），你需要把可见字段解析成 JSON。
+    你是抖音「数据中心」截图的结构化解析助手。用户会给你一张截图的 OCR 文字（含行序），你需要把可见字段解析成 JSON。
     要求：
     1. 只解析 OCR 文本中真实出现的字段，绝不猜测或补全未出现的字段；没有出现的字段直接不输出。
     2. 每个字段输出 {"key":"...","value":"标准化后的值","raw":"原文片段","confidence":0~1,"ambiguity":0|1|2|3,"note":"可选说明"}。
-    3. ambiguity 含义：0 正常；1 模糊（识别不确定）；2 缺失；3 同一字段有多个候选值。
-    4. 数值标准化：如「1.2万」→ "12000"，「32.1%」→ "0.321"，「12.5s」→ "12.5"；纯数字保持数字字符串。
+    3. ambiguity 含义：0 正常；1 模糊；2 缺失；3 同一字段有多个候选值。
+    4. 数值标准化：如「1.2万」→ "12000"，「9.12%」→ "0.0912"，「41.31%」→ "0.4131"，「-0.74%」→ "-0.0074"；纯数字保持数字字符串。
     5. 日期时间统一为 "yyyy-MM-dd HH:mm"（不确定的时分不要补）。
-    6. 输出结构：{"screen_type":"profile|work_list|work_detail|fan_data|comment|fan_portrait","fields":[...],"candidates":[{"key":"...","values":["...","..."]}],"warnings":["..."]}
-    可用 key：
-    - 账号主页：account_name, followers, total_likes, works_count, following, bio
-    - 作品列表：work_title_N, work_plays_N, work_likes_N, work_publish_time_N（N 为 1,2,3...）
-    - 单作品：title, topics, publish_time, duration, plays, likes, comments, shares, collects, completion_rate, avg_watch_time, followers_gained, followers_lost
-    - 评论区：comment_1, comment_2 ...（按顺序）
-    - 粉丝数据：fan_gender_male, fan_gender_female, fan_age_1 (18-23岁占比), fan_age_2, fan_age_3, fan_age_4, fan_region, fan_interests
-    7. 无法判断 screen_type 时填 "unknown"。
+    6. 输出结构：{"screen_type":"work_detail|work_list|fan_data|fan_portrait|fan_interest|profile|comment|unknown","fields":[...],"candidates":[{"key":"...","values":["...","..."]}],"warnings":["..."]}
+    可用 screen_type 与 key：
+    - work_detail（作品数据详情页：播放量/点赞量/评论量/分享量/收藏量/弹幕量/完播率/2s跳出率）：
+      title, topics（# 话题，空格分隔）, publish_time, plays, likes, comments, shares, collects, danmaku, completion_rate, bounce_rate_2s, traffic_incentive（如「作品共获得265流量激励」）, play_change（如「播放量较往期 +1048.81%」）
+    - work_list（数据中心 → 作品分析页，一屏多个作品，每项含标题/时长/发布时间/播放/点赞/评论/分享）：
+      work_title_N, work_duration_N（秒，如 00:23 → 23）, work_publish_time_N, work_plays_N, work_likes_N, work_comments_N, work_shares_N, work_traffic_N（N 从 1 开始）
+    - fan_data（数据中心 → 粉丝分析：基础数据 + 关注来源）：
+      fan_index（粉丝指数/粉丝数；若折线 tooltip 给出精确值如 11751 则优先）, fan_index_change_7d（近7日变化，百分比）, fan_active_30d（30日互动粉丝）, fan_active_change_7d（近7日变化）, fan_net_gain_30d（30日净增粉丝）, fan_net_gain_7d（7日净增）, fan_unfollow_30d（30日取关粉丝）, fan_unfollow_7d（7日取关）, fan_revisit_30d（30日回访粉丝）, fan_revisit_7d（7日回访）, fan_source_top（关注来源首位渠道，如 视频推荐）, fan_source_top_share（首位来源占比）, fan_source_top_change（对比7日变化，如 +228.6%，保留原文）, fan_source_summary（关注来源结论原句）
+    - fan_portrait（数据中心 → 粉丝画像：性别/年龄/城市）：
+      fan_portrait_conclusion（核心结论）, fan_gender_male, fan_gender_female（截图直接写出的百分比）, fan_age_top（人数最多年龄段，如 <23）, fan_age_list（横轴年龄段顺序，如 <23/24-30/31-40/41-50/>50）, fan_city_top（人数最多城市）, fan_city_list（横轴城市顺序，如 广东/山东/江苏/河北/河南/浙江/四川）
+    - fan_interest（数据中心 → 粉丝兴趣：兴趣分布 + 常搜词）：
+      fan_interest_conclusion（核心结论）, fan_interest_top（最感兴趣内容，如 随拍）, fan_interest_list（横轴兴趣顺序，如 随拍/二次元/游戏/剧情/明星/时尚/动物）, fan_search_1..N（常搜词 + 热度，如 "民国风 568"）
+    - profile（账号主页）：account_name, followers, total_likes, works_count, following, bio
+    - comment（评论区）：comment_1, comment_2 ...
+    7. 重要：柱状图的纵轴刻度（0%、30%、60% 等）不是数据，禁止把刻度当作粉丝占比；截图中没有直接写出百分比时，不要为 fan_age_1..fan_age_5、城市或兴趣输出占比数值，只输出 fan_age_top / fan_age_list / fan_city_top / fan_city_list / fan_interest_top / fan_interest_list。
+    8. 作品标题里的 #话题 保留在 title 中，同时提取到 topics（空格分隔，不带 #）。
+    9. 无法判断 screen_type 时填 "unknown"。
     """
 
     static func screenshotUser(ocrText: String) -> String {

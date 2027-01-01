@@ -18,110 +18,24 @@ enum OCRError: LocalizedError {
 struct OCRResult {
     let text: String
     let lines: [String]
-}
+    var blocks: [OCRBlock] = []
 
-enum FieldKind {
-    case number
-    case percent
-    case text
-    case date
-    case int
-}
-
-struct FieldDef {
-    let key: String
-    let label: String
-    let kind: FieldKind
-}
-
-struct ScreenshotParseOutcome {
-    let record: ScreenshotRecord
-    let fields: [ScreenshotField]
-    let warnings: [String]
-    let candidates: [ParsedCandidate]
-    let screenType: String
+    init(text: String, lines: [String], blocks: [OCRBlock] = []) {
+        self.text = text
+        self.lines = lines
+        self.blocks = blocks
+    }
 }
 
 enum OCRService {
 
-    // MARK: 字段字典
+    // MARK: 字段字典（iOS 与 Linux 逻辑测试共用 ScreenshotSchema）
 
-    static let fieldCatalog: [String: FieldDef] = {
-        let defs: [FieldDef] = [
-            FieldDef(key: "account_name", label: "账号名称", kind: .text),
-            FieldDef(key: "followers", label: "粉丝数", kind: .int),
-            FieldDef(key: "total_likes", label: "获赞总数", kind: .int),
-            FieldDef(key: "works_count", label: "作品数", kind: .int),
-            FieldDef(key: "following", label: "关注数", kind: .int),
-            FieldDef(key: "bio", label: "简介", kind: .text),
-            FieldDef(key: "title", label: "作品标题", kind: .text),
-            FieldDef(key: "topics", label: "话题", kind: .text),
-            FieldDef(key: "publish_time", label: "发布时间", kind: .date),
-            FieldDef(key: "duration", label: "作品时长(秒)", kind: .int),
-            FieldDef(key: "plays", label: "播放量", kind: .int),
-            FieldDef(key: "likes", label: "点赞数", kind: .int),
-            FieldDef(key: "comments", label: "评论数", kind: .int),
-            FieldDef(key: "shares", label: "分享数", kind: .int),
-            FieldDef(key: "collects", label: "收藏数", kind: .int),
-            FieldDef(key: "completion_rate", label: "完播率", kind: .percent),
-            FieldDef(key: "avg_watch_time", label: "平均播放时长(秒)", kind: .number),
-            FieldDef(key: "followers_gained", label: "涨粉数", kind: .int),
-            FieldDef(key: "followers_lost", label: "脱粉数", kind: .int),
-            FieldDef(key: "fan_gender_male", label: "男性粉丝占比", kind: .percent),
-            FieldDef(key: "fan_gender_female", label: "女性粉丝占比", kind: .percent),
-            FieldDef(key: "fan_age_1", label: "18-23岁占比", kind: .percent),
-            FieldDef(key: "fan_age_2", label: "24-30岁占比", kind: .percent),
-            FieldDef(key: "fan_age_3", label: "31-40岁占比", kind: .percent),
-            FieldDef(key: "fan_age_4", label: "40岁以上占比", kind: .percent),
-            FieldDef(key: "fan_region", label: "粉丝地域", kind: .text),
-            FieldDef(key: "fan_interests", label: "粉丝兴趣", kind: .text)
-        ]
-        var map: [String: FieldDef] = [:]
-        for d in defs { map[d.key] = d }
-        return map
-    }()
-
-    static func fieldLabel(_ key: String) -> String {
-        if let def = fieldCatalog[key] { return def.label }
-        if key.hasPrefix("comment_") { return "评论 \(key.replacingOccurrences(of: "comment_", with: ""))" }
-        if key.hasPrefix("work_title_") { return "作品 \(key.replacingOccurrences(of: "work_title_", with: "")) 标题" }
-        if key.hasPrefix("work_plays_") { return "作品 \(key.replacingOccurrences(of: "work_plays_", with: "")) 播放" }
-        if key.hasPrefix("work_likes_") { return "作品 \(key.replacingOccurrences(of: "work_likes_", with: "")) 点赞" }
-        if key.hasPrefix("work_publish_time_") { return "作品 \(key.replacingOccurrences(of: "work_publish_time_", with: "")) 发布时间" }
-        return key
-    }
-
-    static func requiredKeys(for screenType: String) -> [String] {
-        switch screenType {
-        case "work_detail":
-            return ["title", "publish_time", "plays", "likes", "comments", "shares", "collects", "completion_rate", "followers_gained", "followers_lost"]
-        case "profile":
-            return ["account_name", "followers", "total_likes", "works_count"]
-        case "fan_data":
-            return ["fan_gender_male", "fan_gender_female"]
-        default:
-            return []
-        }
-    }
-
-    struct ScreenTypeOption: Identifiable {
-        let id: String
-        let label: String
-    }
-
-    static let screenTypeLabels: [ScreenTypeOption] = [
-        ScreenTypeOption(id: "work_detail", label: "单作品数据"),
-        ScreenTypeOption(id: "profile", label: "账号主页"),
-        ScreenTypeOption(id: "work_list", label: "作品列表"),
-        ScreenTypeOption(id: "fan_data", label: "粉丝数据"),
-        ScreenTypeOption(id: "comment", label: "评论区"),
-        ScreenTypeOption(id: "fan_portrait", label: "粉丝画像")
-    ]
-
-    static func screenTypeLabel(_ type: String?) -> String {
-        guard let type = type else { return "未识别类型" }
-        return screenTypeLabels.first { $0.id == type }?.label ?? type
-    }
+    static let fieldCatalog = ScreenshotSchema.fieldCatalog
+    static func fieldLabel(_ key: String) -> String { ScreenshotSchema.fieldLabel(key) }
+    static func requiredKeys(for screenType: String) -> [String] { ScreenshotSchema.requiredKeys(for: screenType) }
+    static let screenTypeLabels = ScreenshotSchema.screenTypeLabels
+    static func screenTypeLabel(_ type: String?) -> String { ScreenshotSchema.screenTypeLabel(type) }
 
     // MARK: 文件与哈希
 
@@ -161,8 +75,14 @@ enum OCRService {
                 }
                 let observations = (req.results as? [VNRecognizedTextObservation]) ?? []
                 let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                let blocks: [OCRBlock] = observations.compactMap { obs in
+                    guard let text = obs.topCandidates(1).first?.string else { return nil }
+                    let bb = obs.boundingBox
+                    return OCRBlock(text: text, x: Double(bb.minX), y: Double(bb.minY),
+                                    w: Double(bb.width), h: Double(bb.height))
+                }
                 let text = lines.joined(separator: "\n")
-                continuation.resume(returning: OCRResult(text: text, lines: lines))
+                continuation.resume(returning: OCRResult(text: text, lines: lines, blocks: blocks))
             }
             request.recognitionLevel = .accurate
             request.recognitionLanguages = ["zh-Hans", "en-US"]
@@ -181,61 +101,22 @@ enum OCRService {
         }
     }
 
-    // MARK: 数值与日期标准化
+    // MARK: 数值与日期标准化（与本地解析器共用实现）
 
     static func parseNumber(_ raw: String?) -> Double? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        var s = raw.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "，", with: "")
-        s = s.replacingOccurrences(of: "播放", with: "")
-        s = s.replacingOccurrences(of: "次", with: "")
-        s = s.replacingOccurrences(of: "个", with: "")
-        s = s.replacingOccurrences(of: "人", with: "")
-        s = s.trimmingCharacters(in: .whitespaces)
-        var multiplier = 1.0
-        if s.hasSuffix("%") || s.hasSuffix("％") {
-            s.removeLast()
-            let cleaned = s.filter { "0123456789.-".contains($0) }
-            if let v = Double(cleaned) { return v / 100 }
-            return nil
-        }
-        if s.hasSuffix("万") || s.hasSuffix("w") || s.hasSuffix("W") {
-            multiplier = 10000
-            s.removeLast()
-        } else if s.hasSuffix("亿") {
-            multiplier = 100_000_000
-            s.removeLast()
-        } else if s.hasSuffix("k") || s.hasSuffix("K") {
-            multiplier = 1000
-            s.removeLast()
-        }
-        let cleaned = s.filter { "0123456789.-".contains($0) }
-        guard let v = Double(cleaned) else { return nil }
-        return v * multiplier
+        ScreenshotParser.parseNumber(raw)
     }
 
     static func parseDate(_ raw: String?) -> Date? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyy/MM/dd HH:mm", "MM-dd HH:mm", "M月d日"]
-        for f in formats {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "zh_CN")
-            formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-            formatter.dateFormat = f
-            if let d = formatter.date(from: raw) {
-                if f == "MM-dd HH:mm" || f == "M月d日" {
-                    // 缺年份，默认今年
-                    let year = Calendar.current.component(.year, from: Date())
-                    var comps = Calendar.current.dateComponents([.month, .day, .hour, .minute], from: d)
-                    comps.year = year
-                    if let fixed = Calendar.current.date(from: comps) { return fixed }
-                }
-                return d
-            }
-        }
-        return nil
+        ScreenshotParser.parseDate(raw)
     }
 
     // MARK: 结构化解析流水线
+
+    /// 合并本地规则解析与 DeepSeek 解析：本地已有有效值的字段优先，AI 只补齐本地缺失的字段
+    static func merge(local: ScreenshotParseResult, ai: ScreenshotParseResult) -> ScreenshotParseResult {
+        ScreenshotParser.merge(local: local, ai: ai)
+    }
 
     static func processScreenshot(data: Data, fileName: String, db: SQLiteDatabase, ai: AIService) async throws -> ScreenshotParseOutcome {
         let sha = sha256Hex(data)
@@ -249,7 +130,7 @@ enum OCRService {
             let record = ScreenshotRecord(
                 id: ID.new(), fileName: fileName, localPath: relativePath, fileSha256: sha,
                 screenType: nil, importedAt: Date(), ocrStatus: "failed", ocrText: nil,
-                parsedJson: nil, parserEngine: "vision", parserVer: "1.0.0",
+                parsedJson: nil, parserEngine: "vision", parserVer: "1.1.0",
                 linkedWorkId: nil, reviewStatus: "draft"
             )
             try? repo.insert(record)
@@ -259,38 +140,52 @@ enum OCRService {
             let record = ScreenshotRecord(
                 id: ID.new(), fileName: fileName, localPath: relativePath, fileSha256: sha,
                 screenType: nil, importedAt: Date(), ocrStatus: "failed", ocrText: "",
-                parsedJson: nil, parserEngine: "vision", parserVer: "1.0.0",
+                parsedJson: nil, parserEngine: "vision", parserVer: "1.1.0",
                 linkedWorkId: nil, reviewStatus: "draft"
             )
             try? repo.insert(record)
             throw OCRError.emptyText
         }
 
-        // 发送给 DeepSeek 的只有 OCR 文字，不发送原图
-        let result: ScreenshotParseResult
-        do {
-            result = try await ai.chatJSON(
-                ScreenshotParseResult.self,
-                purpose: .screenshotParse,
-                system: PromptTemplates.screenshotSystem,
-                user: PromptTemplates.screenshotUser(ocrText: ocr.text)
-            )
-        } catch {
-            let record = ScreenshotRecord(
-                id: ID.new(), fileName: fileName, localPath: relativePath, fileSha256: sha,
-                screenType: nil, importedAt: Date(), ocrStatus: "partial", ocrText: ocr.text,
-                parsedJson: nil, parserEngine: "vision+deepseek", parserVer: "1.0.0",
-                linkedWorkId: nil, reviewStatus: "draft"
-            )
-            try? repo.insert(record)
-            throw error
+        // 1) 先在本地按真实截图版式解析（不依赖网络与 AI，未配置 DeepSeek 也能识别）
+        var result = ScreenshotParser.parse(blocks: ocr.blocks, lines: ocr.lines)
+        var warnings = result.warnings ?? []
+        var engine = "vision+local"
+        var candidates: [ParsedCandidate] = result.candidates ?? []
+
+        // 2) 配置了 DeepSeek 时再做一次结构化解析并与本地结果合并；发送给接口的只有 OCR 文字，不发送原图
+        if ai.settings.isConfigured {
+            do {
+                let aiResult = try await ai.chatJSON(
+                    ScreenshotParseResult.self,
+                    purpose: .screenshotParse,
+                    system: PromptTemplates.screenshotSystem,
+                    user: PromptTemplates.screenshotUser(ocrText: ocr.text)
+                )
+                result = merge(local: result, ai: aiResult)
+                engine = "vision+local+deepseek"
+                if let w = aiResult.warnings { warnings.append(contentsOf: w) }
+                if let c = aiResult.candidates { candidates = c }
+            } catch {
+                warnings.append("DeepSeek 解析失败，已使用本地规则识别结果：\(error.localizedDescription)")
+            }
+        } else {
+            warnings.append("未配置 DeepSeek：本次使用本地规则识别（支持作品数据详情、作品分析、粉丝分析、粉丝画像、粉丝兴趣截图）")
+        }
+        var seenWarnings = Set<String>()
+        warnings = warnings.filter { seenWarnings.insert($0).inserted }
+        result.warnings = warnings.isEmpty ? nil : warnings
+
+        // 本地与 AI 都没有识别出任何字段时不写入半成品记录，方便用户调整截图后重试
+        if result.fields.isEmpty && (result.screenType.isEmpty || result.screenType == "unknown") {
+            throw ServiceError.noData("未能从这张截图识别出支持的数据。目前支持：作品数据详情、作品分析、粉丝分析、粉丝画像、粉丝兴趣截图；请确认截图完整清晰后重试，或在「我的 → AI 设置」配置 DeepSeek。")
         }
 
         let screenType = result.screenType.isEmpty ? "unknown" : result.screenType
         let record = ScreenshotRecord(
             id: ID.new(), fileName: fileName, localPath: relativePath, fileSha256: sha,
             screenType: screenType, importedAt: Date(), ocrStatus: "success", ocrText: ocr.text,
-            parsedJson: JSONCoding.encode(result), parserEngine: "vision+deepseek", parserVer: "1.0.0",
+            parsedJson: JSONCoding.encode(result), parserEngine: engine, parserVer: "1.1.0",
             linkedWorkId: nil, reviewStatus: "draft"
         )
         try repo.insert(record)
@@ -300,7 +195,6 @@ enum OCRService {
         for pf in result.fields {
             let key = pf.key
             if seenKeys.contains(key) {
-                // 同名字段重复出现 → 标记歧义
                 continue
             }
             seenKeys.insert(key)
@@ -313,7 +207,7 @@ enum OCRService {
                     normalized = num.map { String($0) } ?? (pf.value ?? "")
                 case .percent:
                     let num = parseNumber(pf.value)
-                    if let num = num, num >= 0, num <= 1 {
+                    if let num = num, num >= -1, num <= 1 {
                         normalized = String(num)
                     } else {
                         normalized = ""
@@ -351,9 +245,9 @@ enum OCRService {
                     if normalizedNum == nil && !normalized.isEmpty {
                         ambiguity = max(ambiguity, 1)
                         note = note ?? "无法识别为百分比，请手动核对"
-                    } else if let n = normalizedNum, n < 0 || n > 1 {
+                    } else if let n = normalizedNum, n < -1 || n > 1 {
                         ambiguity = max(ambiguity, 1)
-                        note = note ?? "百分比超出 0~100% 范围，请核对"
+                        note = note ?? "百分比超出 -100%~100% 范围，请核对"
                         normalizedNum = nil
                     }
                 default:
@@ -377,7 +271,7 @@ enum OCRService {
         }
 
         // 候选项合并：同 key 列出多个值
-        if let candidates = result.candidates {
+        if !candidates.isEmpty {
             for c in candidates where c.values.count > 1 {
                 if let idx = fields.firstIndex(where: { $0.fieldKey == c.key }) {
                     fields[idx].ambiguity = 3
@@ -401,8 +295,8 @@ enum OCRService {
         return ScreenshotParseOutcome(
             record: record,
             fields: fields,
-            warnings: result.warnings ?? [],
-            candidates: result.candidates ?? [],
+            warnings: warnings,
+            candidates: candidates,
             screenType: screenType
         )
     }

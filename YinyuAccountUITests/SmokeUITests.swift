@@ -110,6 +110,20 @@ final class SmokeUITests: XCTestCase {
             btn.tap()
             sleep(1)
             attach("0\(idx + 3)_tab_\(name)")
+            // 体检页额外查看「粉丝画像」分段（演示种子会写入粉丝分析 / 粉丝画像 / 粉丝兴趣数据）
+            if name == "体检" {
+                let personaBtn = app.buttons["粉丝画像"].firstMatch
+                if personaBtn.waitForExistence(timeout: 8) {
+                    personaBtn.tap()
+                    let marker = app.staticTexts["粉丝分析（截图识别）"].firstMatch
+                    _ = marker.waitForExistence(timeout: 90)
+                    sleep(1)
+                    attach("04_tab_体检_粉丝画像")
+                    app.swipeUp()
+                    sleep(1)
+                    attach("04_tab_体检_粉丝画像_more")
+                }
+            }
         }
 
         // 4. 我的页应出现版本信息，确认页面内容已加载

@@ -391,9 +391,9 @@ struct DashboardView: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(red: 0.36, green: 0.19, blue: 0.62),
-                                Color(red: 0.55, green: 0.24, blue: 0.58),
-                                Color(red: 0.22, green: 0.34, blue: 0.66)
+                                Color(red: 0.16, green: 0.13, blue: 0.08),
+                                Color(red: 0.30, green: 0.23, blue: 0.12),
+                                Color(red: 0.12, green: 0.10, blue: 0.07)
                             ],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         )

@@ -319,7 +319,7 @@ struct AnalysisService {
 
         let sampleCount = comments.count + fieldStrings.count
         guard sampleCount > 0 else {
-            throw ServiceError.noData("还没有评论样本或粉丝数据截图，请先导入评论区或粉丝数据截图并确认")
+            throw ServiceError.noData("还没有评论样本或粉丝截图，请先导入评论区或粉丝分析 / 粉丝画像 / 粉丝兴趣截图并确认")
         }
         guard let ai = ai else {
             throw ServiceError.aiUnavailable("粉丝画像需要调用 AI 归纳，请先配置 DeepSeek 接口")
@@ -363,13 +363,49 @@ struct AnalysisService {
         let shots = try ScreenshotRepo(db: db).fetchAll()
         let repo = ScreenshotRepo(db: db)
         var lines: [String] = []
-        for shot in shots where shot.screenType == "fan_data" || shot.screenType == "fan_portrait" {
+        for shot in shots where shot.screenType == "fan_data" || shot.screenType == "fan_portrait"
+            || shot.screenType == "fan_interest" || shot.screenType == "profile" {
             for f in try repo.fields(screenshotId: shot.id) {
                 let value = f.confirmedValue ?? f.parsedValue ?? ""
                 if !value.isEmpty && f.ambiguity != 2 {
                     lines.append("\(OCRService.fieldLabel(f.fieldKey))：\(value)")
                 }
             }
+        }
+        // 已保存的粉丝截图汇总（粉丝分析 / 粉丝画像 / 粉丝兴趣）
+        let store = FanInsightStore(db: db)
+        if let a = store.latestAnalysis() {
+            var parts: [String] = []
+            if let v = a.fanIndex { parts.append("粉丝指数 \(v)") }
+            if let v = a.active30d { parts.append("30日互动粉丝 \(v)") }
+            if let v = a.netGain30d { parts.append("30日净增粉丝 \(v)") }
+            if let v = a.unfollow30d { parts.append("30日取关粉丝 \(v)") }
+            if let v = a.revisit30d { parts.append("30日回访粉丝 \(v)") }
+            if let v = a.sourceTop {
+                var src = "关注来源首位 \(v)"
+                if let s = a.sourceTopShare { src += String(format: " 占比 %.1f%%", s * 100) }
+                if let c = a.sourceTopChange { src += " 较7日 \(c)" }
+                parts.append(src)
+            }
+            if !parts.isEmpty { lines.append("粉丝分析截图汇总：" + parts.joined(separator: "，")) }
+        }
+        if let p = store.latestPortrait() {
+            var parts: [String] = []
+            if let m = p.genderMale, let f = p.genderFemale {
+                parts.append(String(format: "性别 男 %.0f%% / 女 %.0f%%", m * 100, f * 100))
+            }
+            if let v = p.ageTop { parts.append("人数最多年龄段 \(v)") }
+            if let v = p.cityTop { parts.append("人数最多城市 \(v)") }
+            if !p.cityList.isEmpty { parts.append("城市顺序 " + p.cityList.joined(separator: "/")) }
+            if let v = p.conclusion { parts.append("核心结论：\(v)") }
+            if !parts.isEmpty { lines.append("粉丝画像截图汇总：" + parts.joined(separator: "，")) }
+        }
+        if let it = store.latestInterest() {
+            var parts: [String] = []
+            if let v = it.top { parts.append("最感兴趣 \(v)") }
+            if !it.list.isEmpty { parts.append("兴趣顺序 " + it.list.joined(separator: "/")) }
+            if !it.searches.isEmpty { parts.append("常搜词 " + it.searches.joined(separator: "、")) }
+            if !parts.isEmpty { lines.append("粉丝兴趣截图汇总：" + parts.joined(separator: "，")) }
         }
         return lines
     }

@@ -65,6 +65,40 @@ struct TestMain {
         return db
     }
 
+
+    // MARK: - 截图解析 / 导入测试辅助
+
+    static func blk(_ text: String, _ x: Double, _ y: Double, _ w: Double = 0.2, _ h: Double = 0.018) -> OCRBlock {
+        OCRBlock(text: text, x: x, y: y, w: w, h: h)
+    }
+
+    static func pv(_ r: ScreenshotParseResult, _ key: String) -> String? {
+        r.fields.first(where: { $0.key == key })?.value
+    }
+
+    static func pnum(_ r: ScreenshotParseResult, _ key: String) -> Double? {
+        pv(r, key).flatMap { ScreenshotParser.parseNumber($0) }
+    }
+
+    static func screenshotRow(_ db: SQLiteDatabase, type: String, result: ScreenshotParseResult) throws -> ScreenshotRecord {
+        let record = ScreenshotRecord(id: ID.new(), fileName: "t.jpg", localPath: "Screenshots/t.jpg", fileSha256: ID.new(),
+                                      screenType: type, importedAt: Date(), ocrStatus: "success", ocrText: nil,
+                                      parsedJson: nil, parserEngine: "vision+local", parserVer: "1.1.0",
+                                      linkedWorkId: nil, reviewStatus: "draft")
+        let repo = ScreenshotRepo(db: db)
+        try repo.insert(record)
+        var fields: [ScreenshotField] = []
+        for pf in result.fields {
+            fields.append(ScreenshotField(id: ID.new(), screenshotId: record.id, fieldKey: pf.key,
+                                          rawValue: pf.raw ?? pf.value, parsedValue: pf.value ?? "",
+                                          normalizedNum: ScreenshotParser.parseNumber(pf.value),
+                                          confidence: pf.confidence, ambiguity: pf.ambiguity, issueNote: pf.note,
+                                          confirmedValue: nil, isConfirmed: false, bboxJson: nil))
+        }
+        try repo.replaceFields(screenshotId: record.id, fields: fields)
+        return record
+    }
+
     static func main() async {
         do {
             let path = "/tmp/yinyu-linux-check.sqlite"
@@ -213,6 +247,210 @@ struct TestMain {
             try GrowthRepo(db: gdb).save(report)
             check(try gs.latestReport()?.id == "gr-test", "增长报告读写")
             check(JSONCoding.decode(LocalGrowthPlan.self, from: report.localJson)?.actions.count == 7, "增长方案 JSON 往返")
+
+
+            // MARK: 五类真实截图解析与导入
+            let shotPath = "/tmp/yinyu-linux-check-shot.sqlite"
+            try? FileManager.default.removeItem(atPath: shotPath)
+            let sdb = try SQLiteDatabase(path: shotPath)
+            try Migrations.migrate(sdb)
+
+            // 1) 单作品数据详情（播放量/点赞量/评论量/分享量/收藏量/弹幕量/完播率/2s跳出率）
+            let workDetailBlocks: [OCRBlock] = [
+                blk("10:03", 0.08, 0.975, 0.1), blk("72", 0.9, 0.975, 0.04),
+                blk("作品数据详情", 0.36, 0.93, 0.28),
+                blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
+                blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32), blk("部分数据次日更新", 0.55, 0.852, 0.25),
+                blk("作品共获得265流量激励", 0.06, 0.82, 0.6),
+                blk("切换作品", 0.05, 0.785, 0.15),
+                blk("总览", 0.12, 0.75, 0.08), blk("流量分析", 0.45, 0.75, 0.15), blk("观众分析", 0.75, 0.75, 0.15),
+                blk("作品状态正常", 0.08, 0.70, 0.25),
+                blk("流量", 0.07, 0.655, 0.06), blk("播放量较往期 +1048.81%", 0.5, 0.655, 0.4),
+                blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1), blk("评论量", 0.72, 0.625, 0.1),
+                blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06), blk("60", 0.72, 0.60, 0.05),
+                blk("分享量", 0.08, 0.57, 0.1), blk("收藏量", 0.40, 0.57, 0.1), blk("弹幕量", 0.72, 0.57, 0.1),
+                blk("183", 0.08, 0.545, 0.06), blk("52", 0.40, 0.545, 0.05), blk("0", 0.72, 0.545, 0.03),
+                blk("完播率", 0.08, 0.515, 0.1), blk("2s跳出率", 0.40, 0.515, 0.12),
+                blk("9.12%", 0.08, 0.49, 0.08), blk("41.31%", 0.40, 0.49, 0.1),
+                blk("新增", 0.08, 0.45, 0.06), blk("累计", 0.18, 0.45, 0.06), blk("每小时", 0.28, 0.45, 0.08), blk("每天", 0.40, 0.45, 0.06),
+                blk("2027-01-01 10:00:00", 0.5, 0.41, 0.35),
+                blk("播放量", 0.55, 0.39, 0.08), blk("0", 0.75, 0.39, 0.03),
+                blk("12-30 21:00", 0.1, 0.1, 0.15)
+            ]
+            let wd = ScreenshotParser.parse(blocks: workDetailBlocks)
+            check(wd.screenType == "work_detail", "截图解析：单作品类型", "type=\(wd.screenType) fields=\(wd.fields.count)")
+            check(pv(wd, "title") == "别跑姐姐#声控男友#氛围感配音#极品青受", "截图解析：单作品标题", "title=\(pv(wd, "title") ?? "nil")")
+            check(pv(wd, "publish_time") == "2026-12-30 21:19", "截图解析：单作品发布时间", "publish=\(pv(wd, "publish_time") ?? "nil")")
+            check(pnum(wd, "plays") == 12000, "截图解析：播放量", "plays=\(pnum(wd, "plays") ?? -1)")
+            check(pnum(wd, "likes") == 304 && pnum(wd, "comments") == 60, "截图解析：点赞/评论", "likes=\(pnum(wd, "likes") ?? -1) comments=\(pnum(wd, "comments") ?? -1)")
+            check(pnum(wd, "shares") == 183 && pnum(wd, "collects") == 52 && pnum(wd, "danmaku") == 0, "截图解析：分享/收藏/弹幕", "shares=\(pnum(wd, "shares") ?? -1) collects=\(pnum(wd, "collects") ?? -1) danmaku=\(pnum(wd, "danmaku") ?? -1)")
+            check(abs((pnum(wd, "completion_rate") ?? 0) - 0.0912) < 0.0001 && abs((pnum(wd, "bounce_rate_2s") ?? 0) - 0.4131) < 0.0001, "截图解析：完播率/2s跳出率", "comp=\(pnum(wd, "completion_rate") ?? -1) bounce=\(pnum(wd, "bounce_rate_2s") ?? -1)")
+            check(pnum(wd, "traffic_incentive") == 265 && pv(wd, "play_change") == "+1048.81%", "截图解析：流量激励/较往期", "traffic=\(pnum(wd, "traffic_incentive") ?? -1) change=\(pv(wd, "play_change") ?? "nil")")
+
+            // 2) 作品分析列表（前三个作品）
+            let workListBlocks: [OCRBlock] = [
+                blk("10:07", 0.08, 0.975, 0.1), blk("72", 0.9, 0.975, 0.04),
+                blk("数据中心", 0.38, 0.93, 0.2),
+                blk("总览", 0.12, 0.905, 0.08), blk("作品分析", 0.35, 0.905, 0.14), blk("粉丝分析", 0.58, 0.905, 0.14), blk("收入分析", 0.8, 0.905, 0.14),
+                blk("投稿", 0.07, 0.875, 0.06), blk("直播", 0.2, 0.875, 0.06), blk("全部作品", 0.52, 0.875, 0.14), blk("近90天", 0.8, 0.875, 0.12),
+                blk("新年第一吻#声控男友#配音#声优小剧场#戴上耳机#极品青受音", 0.28, 0.84, 0.68),
+                blk("00:23", 0.15, 0.80, 0.08),
+                blk("2027-01-01 00:34 发布", 0.28, 0.795, 0.34),
+                blk("播放", 0.15, 0.77, 0.06), blk("点赞", 0.38, 0.77, 0.06), blk("评论", 0.6, 0.77, 0.06), blk("分享", 0.8, 0.77, 0.06),
+                blk("483", 0.15, 0.745, 0.06), blk("15", 0.38, 0.745, 0.04), blk("2", 0.6, 0.745, 0.03), blk("2", 0.8, 0.745, 0.03),
+                blk("作品共获得28流量激励", 0.1, 0.72, 0.5),
+                blk("别跑姐姐#声控男友#氛围感配音#极品青受音#戴上耳机#声优小剧场", 0.28, 0.665, 0.68),
+                blk("00:31", 0.15, 0.62, 0.08),
+                blk("2026-12-30 21:19 发布", 0.28, 0.615, 0.34),
+                blk("播放", 0.15, 0.59, 0.06), blk("点赞", 0.38, 0.59, 0.06), blk("评论", 0.6, 0.59, 0.06), blk("分享", 0.8, 0.59, 0.06),
+                blk("1.3万", 0.15, 0.565, 0.08), blk("304", 0.38, 0.565, 0.06), blk("60", 0.6, 0.565, 0.05), blk("183", 0.8, 0.565, 0.06),
+                blk("作品诊断｜播放量较往期上升 1048.9%", 0.1, 0.54, 0.8),
+                blk("我也去#声控男友 #声控小剧场 #声控配音 #戴上耳机", 0.28, 0.48, 0.68),
+                blk("00:33", 0.15, 0.435, 0.08),
+                blk("2026-12-28 21:47 发布", 0.28, 0.43, 0.34),
+                blk("播放", 0.15, 0.405, 0.06), blk("点赞", 0.38, 0.405, 0.06), blk("评论", 0.6, 0.405, 0.06), blk("分享", 0.8, 0.405, 0.06),
+                blk("1373", 0.15, 0.38, 0.08), blk("37", 0.38, 0.38, 0.05), blk("4", 0.6, 0.38, 0.03), blk("3", 0.8, 0.38, 0.03),
+                blk("作品诊断｜播放量较往期下降 15.2%", 0.1, 0.355, 0.8)
+            ]
+            let wl = ScreenshotParser.parse(blocks: workListBlocks)
+            check(wl.screenType == "work_list", "截图解析：作品分析类型", "type=\(wl.screenType)")
+            check(pv(wl, "work_title_1") == "新年第一吻#声控男友#配音#声优小剧场#戴上耳机#极品青受音", "截图解析：作品1标题", "t1=\(pv(wl, "work_title_1") ?? "nil")")
+            check(pv(wl, "work_publish_time_1") == "2027-01-01 00:34", "截图解析：作品1发布时间", "p1=\(pv(wl, "work_publish_time_1") ?? "nil")")
+            check(pnum(wl, "work_duration_1") == 23 && pnum(wl, "work_duration_2") == 31 && pnum(wl, "work_duration_3") == 33, "截图解析：作品时长", "d=\(pnum(wl, "work_duration_1") ?? -1)/\(pnum(wl, "work_duration_2") ?? -1)/\(pnum(wl, "work_duration_3") ?? -1)")
+            check(pnum(wl, "work_plays_1") == 483 && pnum(wl, "work_likes_1") == 15 && pnum(wl, "work_comments_1") == 2 && pnum(wl, "work_shares_1") == 2, "截图解析：作品1指标", "p=\(pnum(wl, "work_plays_1") ?? -1) l=\(pnum(wl, "work_likes_1") ?? -1) c=\(pnum(wl, "work_comments_1") ?? -1) s=\(pnum(wl, "work_shares_1") ?? -1)")
+            check(pnum(wl, "work_plays_2") == 13000 && pnum(wl, "work_likes_2") == 304 && pnum(wl, "work_comments_2") == 60 && pnum(wl, "work_shares_2") == 183, "截图解析：作品2指标", "p=\(pnum(wl, "work_plays_2") ?? -1) l=\(pnum(wl, "work_likes_2") ?? -1)")
+            check(pnum(wl, "work_plays_3") == 1373 && pnum(wl, "work_likes_3") == 37 && pnum(wl, "work_shares_3") == 3, "截图解析：作品3指标", "p=\(pnum(wl, "work_plays_3") ?? -1) l=\(pnum(wl, "work_likes_3") ?? -1)")
+            check((pv(wl, "work_title_3") ?? "").contains("我也去#声控男友") && pnum(wl, "work_traffic_1") == 28, "截图解析：作品3标题/流量激励", "t3=\(pv(wl, "work_title_3") ?? "nil") tr=\(pnum(wl, "work_traffic_1") ?? -1)")
+
+            // 3) 粉丝分析（基础数据 + 关注来源）
+            let fanDataBase: [OCRBlock] = [
+                blk("10:07", 0.08, 0.975, 0.1), blk("数据中心", 0.38, 0.93, 0.2),
+                blk("总览", 0.12, 0.905, 0.08), blk("作品分析", 0.35, 0.905, 0.14), blk("粉丝分析", 0.58, 0.905, 0.14), blk("收入分析", 0.8, 0.905, 0.14),
+                blk("粉丝分析", 0.08, 0.88, 0.14), blk("粉丝画像", 0.38, 0.88, 0.14), blk("粉丝兴趣", 0.65, 0.88, 0.14),
+                blk("基础数据", 0.06, 0.84, 0.14), blk("每天17-19点更新", 0.68, 0.84, 0.26),
+                blk("粉丝指数", 0.08, 0.81, 0.12), blk("30日互动粉丝", 0.38, 0.81, 0.18), blk("30日净增粉丝", 0.70, 0.81, 0.18),
+                blk("1.2万", 0.08, 0.785, 0.1), blk("267", 0.38, 0.785, 0.08), blk("6", 0.70, 0.785, 0.04),
+                blk("近7日0.03%", 0.08, 0.762, 0.16), blk("近7日-0.74%", 0.38, 0.762, 0.18), blk("7日净增4", 0.70, 0.762, 0.14),
+                blk("30日取关粉丝", 0.08, 0.73, 0.18), blk("30日回访粉丝", 0.38, 0.73, 0.18),
+                blk("191", 0.08, 0.705, 0.08), blk("169", 0.38, 0.705, 0.08),
+                blk("7日取关49", 0.08, 0.682, 0.14), blk("7日回访51", 0.38, 0.682, 0.14),
+                blk("关注来源", 0.06, 0.38, 0.12), blk("近7日", 0.06, 0.36, 0.08),
+                blk("你的粉丝关注来源通过视频推荐的方式增长显著，通过视频详情页的方式下降明显。", 0.08, 0.33, 0.84),
+                blk("渠道来源", 0.06, 0.30, 0.12), blk("来源占比", 0.35, 0.30, 0.12), blk("对比7日", 0.80, 0.30, 0.12),
+                blk("视频推荐", 0.06, 0.27, 0.16), blk("76.7%", 0.45, 0.27, 0.1), blk("+228.6%", 0.82, 0.27, 0.12)
+            ]
+            let fd = ScreenshotParser.parse(blocks: fanDataBase)
+            check(fd.screenType == "fan_data", "截图解析：粉丝分析类型", "type=\(fd.screenType)")
+            check(pnum(fd, "fan_index") == 12000, "截图解析：粉丝指数（卡片值）", "fanIndex=\(pv(fd, "fan_index") ?? "nil")")
+            check(pnum(fd, "fan_active_30d") == 267 && abs((pnum(fd, "fan_active_change_7d") ?? 0) + 0.0074) < 0.0001, "截图解析：30日互动粉丝", "active=\(pv(fd, "fan_active_30d") ?? "nil") chg=\(pv(fd, "fan_active_change_7d") ?? "nil")")
+            check(pnum(fd, "fan_net_gain_30d") == 6 && pnum(fd, "fan_net_gain_7d") == 4, "截图解析：净增粉丝", "30=\(pv(fd, "fan_net_gain_30d") ?? "nil") 7=\(pv(fd, "fan_net_gain_7d") ?? "nil")")
+            check(pnum(fd, "fan_unfollow_30d") == 191 && pnum(fd, "fan_unfollow_7d") == 49, "截图解析：取关粉丝", "30=\(pv(fd, "fan_unfollow_30d") ?? "nil") 7=\(pv(fd, "fan_unfollow_7d") ?? "nil")")
+            check(pnum(fd, "fan_revisit_30d") == 169 && pnum(fd, "fan_revisit_7d") == 51, "截图解析：回访粉丝", "30=\(pv(fd, "fan_revisit_30d") ?? "nil") 7=\(pv(fd, "fan_revisit_7d") ?? "nil")")
+            check(abs((pnum(fd, "fan_index_change_7d") ?? 9) - 0.0003) < 0.00001, "截图解析：粉丝指数近7日变化", "chg=\(pv(fd, "fan_index_change_7d") ?? "nil")")
+            check(pv(fd, "fan_source_top") == "视频推荐" && abs((pnum(fd, "fan_source_top_share") ?? 0) - 0.767) < 0.0001 && pv(fd, "fan_source_top_change") == "+228.6%", "截图解析：关注来源", "top=\(pv(fd, "fan_source_top") ?? "nil") share=\(pv(fd, "fan_source_top_share") ?? "nil") chg=\(pv(fd, "fan_source_top_change") ?? "nil")")
+            check((pv(fd, "fan_source_summary") ?? "").contains("视频详情页"), "截图解析：关注来源结论", "summary=\(pv(fd, "fan_source_summary") ?? "nil")")
+            // 带折线 tooltip 的精确粉丝数
+            let fanDataTip = fanDataBase + [blk("12-31", 0.55, 0.52, 0.1), blk("粉丝指数", 0.55, 0.495, 0.12), blk("11751", 0.78, 0.495, 0.1)]
+            let fdt = ScreenshotParser.parse(blocks: fanDataTip)
+            check(pnum(fdt, "fan_index") == 11751, "截图解析：tooltip 精确粉丝数优先", "fanIndex=\(pv(fdt, "fan_index") ?? "nil")")
+
+            // 4) 粉丝画像（性别/年龄/城市；柱状图刻度不可当占比）
+            let portraitBlocks: [OCRBlock] = [
+                blk("10:07", 0.08, 0.975, 0.1), blk("数据中心", 0.38, 0.93, 0.2),
+                blk("总览", 0.12, 0.905, 0.08), blk("作品分析", 0.35, 0.905, 0.14), blk("粉丝分析", 0.58, 0.905, 0.14), blk("收入分析", 0.8, 0.905, 0.14),
+                blk("粉丝分析", 0.08, 0.88, 0.14), blk("粉丝画像", 0.38, 0.88, 0.14), blk("粉丝兴趣", 0.65, 0.88, 0.14),
+                blk("核心结论", 0.06, 0.86, 0.12), blk("近期<23粉丝群体占比较大", 0.06, 0.83, 0.7),
+                blk("性别", 0.06, 0.78, 0.08), blk("每日17点更新", 0.78, 0.78, 0.16), blk("女性粉丝比例高", 0.06, 0.755, 0.22),
+                blk("男 27%", 0.06, 0.72, 0.1), blk("女 73%", 0.28, 0.72, 0.1),
+                blk("年龄", 0.06, 0.67, 0.08), blk("每日17点更新", 0.78, 0.67, 0.16), blk("<23粉丝人数最多", 0.06, 0.645, 0.24),
+                blk("60%", 0.05, 0.58, 0.07), blk("30%", 0.05, 0.55, 0.07), blk("0%", 0.05, 0.52, 0.05),
+                blk("<23", 0.22, 0.48, 0.08), blk("24-30", 0.38, 0.48, 0.1), blk("31-40", 0.52, 0.48, 0.1), blk("41-50", 0.66, 0.48, 0.1), blk(">50", 0.8, 0.48, 0.08),
+                blk("城市", 0.06, 0.42, 0.08), blk("每日17点更新", 0.78, 0.42, 0.16), blk("广东粉丝人数最多", 0.06, 0.395, 0.24),
+                blk("10%", 0.05, 0.34, 0.07), blk("5%", 0.05, 0.31, 0.06), blk("0%", 0.05, 0.28, 0.05),
+                blk("广东", 0.12, 0.24, 0.08), blk("山东", 0.24, 0.24, 0.08), blk("江苏", 0.36, 0.24, 0.08), blk("河北", 0.48, 0.24, 0.08),
+                blk("河南", 0.6, 0.24, 0.08), blk("浙江", 0.72, 0.24, 0.08), blk("四川", 0.84, 0.24, 0.08)
+            ]
+            let fp = ScreenshotParser.parse(blocks: portraitBlocks)
+            check(fp.screenType == "fan_portrait", "截图解析：粉丝画像类型", "type=\(fp.screenType)")
+            check(pv(fp, "fan_portrait_conclusion") == "近期<23粉丝群体占比较大", "截图解析：画像核心结论", "c=\(pv(fp, "fan_portrait_conclusion") ?? "nil")")
+            check(abs((pnum(fp, "fan_gender_male") ?? 0) - 0.27) < 0.0001 && abs((pnum(fp, "fan_gender_female") ?? 0) - 0.73) < 0.0001, "截图解析：性别占比", "male=\(pv(fp, "fan_gender_male") ?? "nil") female=\(pv(fp, "fan_gender_female") ?? "nil")")
+            check(pv(fp, "fan_age_top") == "<23" && pv(fp, "fan_age_list") == "<23/24-30/31-40/41-50/>50", "截图解析：年龄最多/区间", "top=\(pv(fp, "fan_age_top") ?? "nil") list=\(pv(fp, "fan_age_list") ?? "nil")")
+            check(pv(fp, "fan_city_top") == "广东" && pv(fp, "fan_city_list") == "广东/山东/江苏/河北/河南/浙江/四川", "截图解析：城市最多/顺序", "top=\(pv(fp, "fan_city_top") ?? "nil") list=\(pv(fp, "fan_city_list") ?? "nil")")
+            check(pv(fp, "fan_age_1") == nil, "截图解析：柱状图刻度不写入占比", "fan_age_1=\(pv(fp, "fan_age_1") ?? "nil")")
+
+            // 5) 粉丝兴趣（兴趣分布 + 常搜词）
+            let interestBlocks: [OCRBlock] = [
+                blk("10:08", 0.08, 0.975, 0.1), blk("数据中心", 0.38, 0.93, 0.2),
+                blk("总览", 0.12, 0.905, 0.08), blk("作品分析", 0.35, 0.905, 0.14), blk("粉丝分析", 0.58, 0.905, 0.14), blk("收入分析", 0.8, 0.905, 0.14),
+                blk("粉丝分析", 0.08, 0.88, 0.14), blk("粉丝画像", 0.38, 0.88, 0.14), blk("粉丝兴趣", 0.65, 0.88, 0.14),
+                blk("全部粉丝", 0.1, 0.86, 0.12), blk("新增粉丝", 0.42, 0.86, 0.12), blk("流失粉丝", 0.72, 0.86, 0.12),
+                blk("核心结论", 0.06, 0.83, 0.12), blk("近期全部粉丝关注随拍最多", 0.06, 0.80, 0.6),
+                blk("兴趣分布", 0.06, 0.75, 0.12), blk("每日17点更新", 0.78, 0.75, 0.16), blk("随拍是粉丝最感兴趣的", 0.06, 0.725, 0.4),
+                blk("40%", 0.05, 0.68, 0.07), blk("20%", 0.05, 0.63, 0.07), blk("0%", 0.05, 0.58, 0.05),
+                blk("随拍", 0.15, 0.54, 0.08), blk("二次元", 0.3, 0.54, 0.1), blk("游戏", 0.45, 0.54, 0.08), blk("剧情", 0.58, 0.54, 0.08),
+                blk("明星", 0.7, 0.54, 0.08), blk("时尚", 0.8, 0.54, 0.08), blk("动物", 0.9, 0.54, 0.08),
+                blk("全部粉丝常搜的词", 0.06, 0.42, 0.3),
+                blk("民国风", 0.06, 0.38, 0.12), blk("查看热词", 0.78, 0.375, 0.16), blk("568", 0.06, 0.355, 0.08),
+                blk("少帅", 0.06, 0.32, 0.08), blk("查看热词", 0.78, 0.315, 0.16), blk("478", 0.06, 0.295, 0.08),
+                blk("民国爱情", 0.06, 0.26, 0.14), blk("查看热词", 0.78, 0.255, 0.16), blk("329", 0.06, 0.235, 0.08)
+            ]
+            let fi = ScreenshotParser.parse(blocks: interestBlocks)
+            check(fi.screenType == "fan_interest", "截图解析：粉丝兴趣类型", "type=\(fi.screenType)")
+            check(pv(fi, "fan_interest_conclusion") == "近期全部粉丝关注随拍最多" && pv(fi, "fan_interest_top") == "随拍", "截图解析：兴趣结论/最多项", "top=\(pv(fi, "fan_interest_top") ?? "nil")")
+            check(pv(fi, "fan_interest_list") == "随拍/二次元/游戏/剧情/明星/时尚/动物", "截图解析：兴趣分布顺序", "list=\(pv(fi, "fan_interest_list") ?? "nil")")
+            check(pv(fi, "fan_search_1") == "民国风 568" && pv(fi, "fan_search_2") == "少帅 478" && pv(fi, "fan_search_3") == "民国爱情 329", "截图解析：常搜词与热度", "s1=\(pv(fi, "fan_search_1") ?? "nil") s2=\(pv(fi, "fan_search_2") ?? "nil") s3=\(pv(fi, "fan_search_3") ?? "nil")")
+
+            // 6) 确认后落库：作品/快照/粉丝数据
+            let wdRec = try screenshotRow(sdb, type: "work_detail", result: wd)
+            let wdImp = try ScreenshotImporter.apply(db: sdb, screenshot: wdRec, screenType: "work_detail",
+                                                    fields: try ScreenshotRepo(db: sdb).fields(screenshotId: wdRec.id), values: [:])
+            check(wdImp.workId != nil, "导入：单作品落库", wdImp.message)
+            if let wid = wdImp.workId {
+                let all = try WorkRepo(db: sdb).fetchAll()
+                let w = all.first(where: { $0.id == wid })
+                check(w?.title == "别跑姐姐#声控男友#氛围感配音#极品青受" && w?.topics == ["声控男友", "氛围感配音", "极品青受"], "导入：作品标题与话题", "title=\(w?.title ?? "nil") topics=\(w?.topics ?? [])")
+                let snap = try SnapshotRepo(db: sdb).current(workId: wid)
+                check(snap?.plays == 12000 && snap?.likes == 304 && snap?.comments == 60 && snap?.shares == 183 && snap?.collects == 52, "导入：单作品指标快照", "plays=\(snap?.plays ?? -1) likes=\(snap?.likes ?? -1)")
+                check(abs((snap?.completionRate ?? 0) - 0.0912) < 0.0001, "导入：完播率", "comp=\(snap?.completionRate ?? -1)")
+            }
+            let wlRec = try screenshotRow(sdb, type: "work_list", result: wl)
+            let wlImp = try ScreenshotImporter.apply(db: sdb, screenshot: wlRec, screenType: "work_list",
+                                                    fields: try ScreenshotRepo(db: sdb).fields(screenshotId: wlRec.id), values: [:])
+            check(wlImp.message.contains("新增 2 条") && wlImp.message.contains("合并 1 条"), "导入：作品分析三条", wlImp.message)
+            let allWorks = try WorkRepo(db: sdb).fetchAll()
+            check(allWorks.count == 3, "导入：作品总数（含截断标题合并）", "count=\(allWorks.count)")
+            if let w2 = allWorks.first(where: { $0.title.hasPrefix("别跑姐姐") && $0.title.contains("声优小剧场") }) {
+                let snap2 = try SnapshotRepo(db: sdb).current(workId: w2.id)
+                check(w2.durationSec == 31 && snap2?.plays == 13000 && snap2?.likes == 304 && snap2?.comments == 60 && snap2?.shares == 183, "导入：列表作品合并/指标", "dur=\(w2.durationSec ?? -1) plays=\(snap2?.plays ?? -1) likes=\(snap2?.likes ?? -1)")
+            } else {
+                check(false, "导入：列表作品合并/指标", "未找到别跑姐姐")
+            }
+            let fdRec = try screenshotRow(sdb, type: "fan_data", result: fdt)
+            _ = try ScreenshotImporter.apply(db: sdb, screenshot: fdRec, screenType: "fan_data",
+                                            fields: try ScreenshotRepo(db: sdb).fields(screenshotId: fdRec.id), values: [:])
+            let fa = FanInsightStore(db: sdb).latestAnalysis()
+            check(fa?.fanIndex == 11751 && fa?.active30d == 267 && fa?.netGain30d == 6 && fa?.unfollow30d == 191 && fa?.revisit30d == 169, "导入：粉丝分析落库", "idx=\(fa?.fanIndex ?? -1) active=\(fa?.active30d ?? -1) net=\(fa?.netGain30d ?? -1)")
+            check(fa?.sourceTop == "视频推荐" && abs((fa?.sourceTopShare ?? 0) - 0.767) < 0.0001, "导入：关注来源落库", "src=\(fa?.sourceTop ?? "nil") share=\(fa?.sourceTopShare ?? -1)")
+            check(try StatsService(db: sdb).accountFollowers() == 11751, "导入：粉丝数写入账号", "followers=\(try StatsService(db: sdb).accountFollowers() ?? -1)")
+            let fpRec = try screenshotRow(sdb, type: "fan_portrait", result: fp)
+            _ = try ScreenshotImporter.apply(db: sdb, screenshot: fpRec, screenType: "fan_portrait",
+                                            fields: try ScreenshotRepo(db: sdb).fields(screenshotId: fpRec.id), values: [:])
+            let fpi = FanInsightStore(db: sdb).latestPortrait()
+            check(abs((fpi?.genderMale ?? 0) - 0.27) < 0.0001 && fpi?.ageTop == "<23" && fpi?.cityTop == "广东" && fpi?.cityList.count == 7, "导入：粉丝画像落库", "male=\(fpi?.genderMale ?? -1) age=\(fpi?.ageTop ?? "nil") city=\(fpi?.cityTop ?? "nil")")
+            let fiRec = try screenshotRow(sdb, type: "fan_interest", result: fi)
+            _ = try ScreenshotImporter.apply(db: sdb, screenshot: fiRec, screenType: "fan_interest",
+                                            fields: try ScreenshotRepo(db: sdb).fields(screenshotId: fiRec.id), values: [:])
+            let fii = FanInsightStore(db: sdb).latestInterest()
+            check(fii?.top == "随拍" && fii?.list.count == 7 && fii?.searches == ["民国风 568", "少帅 478", "民国爱情 329"], "导入：粉丝兴趣落库", "top=\(fii?.top ?? "nil") searches=\(fii?.searches ?? [])")
+
+            // 7) 合并逻辑：本地字段优先，AI 只补缺
+            let localOnly = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil)], candidates: nil, warnings: nil)
+            let aiExtra = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+                ParsedField(key: "plays", value: "99999", raw: nil, confidence: 0.9, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "likes", value: "304", raw: nil, confidence: 0.9, ambiguity: 0, note: nil, bbox: nil)
+            ], candidates: nil, warnings: nil)
+            let merged = OCRService.merge(local: localOnly, ai: aiExtra)
+            check(pv(merged, "plays") == "12000" && pv(merged, "likes") == "304", "解析合并：本地优先/AI 补缺", "plays=\(pv(merged, "plays") ?? "nil") likes=\(pv(merged, "likes") ?? "nil")")
 
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"

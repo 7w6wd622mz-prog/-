@@ -16,78 +16,81 @@ enum Theme {
         !isUITestRun && !reduceMotion
     }
 
-    // MARK: 色板
+    // MARK: 色板（黑金：黑色为主，金色为辅）
 
-    static let bg = Color(red: 0.039, green: 0.027, blue: 0.071)          // #0A0712
-    static let bgDeep = Color(red: 0.024, green: 0.016, blue: 0.047)      // #06040C
-    static let bgSoft = Color(red: 0.082, green: 0.059, blue: 0.137)      // #150F23
-    static let card = Color(red: 0.106, green: 0.082, blue: 0.173).opacity(0.74)
-    static let cardStroke = Color(red: 0.49, green: 0.36, blue: 0.78).opacity(0.28)
+    static let bg = Color(red: 0.024, green: 0.022, blue: 0.020)          // #060605
+    static let bgDeep = Color(red: 0.008, green: 0.008, blue: 0.008)      // #020202
+    static let bgSoft = Color(red: 0.071, green: 0.063, blue: 0.051)      // #12100D
 
-    static let purple = Color(red: 0.545, green: 0.361, blue: 0.965)      // #8B5CF6
-    static let purpleLight = Color(red: 0.753, green: 0.518, blue: 0.988) // #C084FC
-    static let purpleDim = Color(red: 0.36, green: 0.24, blue: 0.62)
+    // 主金色（辅元素 / 强调色）
+    static let gold = Color(red: 0.91, green: 0.76, blue: 0.42)           // #E8C26B
+    static let goldLight = Color(red: 0.97, green: 0.89, blue: 0.69)      // #F7E3B0
+    static let goldDeep = Color(red: 0.69, green: 0.53, blue: 0.23)       // #B0873B
 
-    // 可爱的补充色：樱花粉 / 蜜桃 / 晴空蓝 / 薄荷 / 奶金
-    static let pink = Color(red: 1.0, green: 0.56, blue: 0.78)            // #FF8FC7
-    static let peach = Color(red: 1.0, green: 0.72, blue: 0.60)           // #FFB899
-    static let sky = Color(red: 0.46, green: 0.82, blue: 1.0)             // #75D1FF
-    static let mint = Color(red: 0.47, green: 0.94, blue: 0.82)           // #78F0D1
-    static let gold = Color(red: 1.0, green: 0.85, blue: 0.52)            // #FFD985
+    static let card = Color(red: 0.086, green: 0.078, blue: 0.063).opacity(0.80)
+    static let cardStroke = gold.opacity(0.26)
 
-    static let textPrimary = Color(red: 0.94, green: 0.92, blue: 0.99)
-    static let textSecondary = Color(red: 0.67, green: 0.63, blue: 0.79)
-    static let textTertiary = Color(red: 0.47, green: 0.44, blue: 0.59)
+    // 兼容旧调用名：主强调色统一指向金色系，页面不再出现紫色
+    static let purple = gold
+    static let purpleLight = goldLight
+    static let purpleDim = goldDeep
+
+    // 辅助色：香槟金 / 古铜金 / 银灰；薄荷绿只用于「正向 / 健康」状态
+    static let pink = Color(red: 0.93, green: 0.78, blue: 0.56)           // 香槟金 #EDC78F
+    static let peach = Color(red: 0.86, green: 0.64, blue: 0.40)          // 古铜金 #DBA366
+    static let sky = Color(red: 0.76, green: 0.78, blue: 0.82)            // 银灰 #C2C7D1
+    static let mint = Color(red: 0.47, green: 0.86, blue: 0.70)           // 状态绿
+
+    static let textPrimary = Color(red: 0.96, green: 0.94, blue: 0.89)    // 暖白
+    static let textSecondary = Color(red: 0.72, green: 0.68, blue: 0.59)
+    static let textTertiary = Color(red: 0.52, green: 0.48, blue: 0.40)
 
     static let green = Color(red: 0.34, green: 0.86, blue: 0.68)
     static let amber = Color(red: 0.98, green: 0.74, blue: 0.36)
     static let red = Color(red: 0.97, green: 0.44, blue: 0.52)
-    static let blue = Color(red: 0.46, green: 0.68, blue: 1.0)
+    static let blue = Color(red: 0.70, green: 0.76, blue: 0.86)
 
     // MARK: 渐变
 
     static let bgGradient = LinearGradient(
         colors: [
-            Color(red: 0.024, green: 0.016, blue: 0.047),
-            Color(red: 0.086, green: 0.047, blue: 0.169),
-            Color(red: 0.047, green: 0.059, blue: 0.137),
-            Color(red: 0.024, green: 0.016, blue: 0.047)
+            Color(red: 0.016, green: 0.016, blue: 0.016),
+            Color(red: 0.071, green: 0.059, blue: 0.039),
+            Color(red: 0.047, green: 0.043, blue: 0.035),
+            Color(red: 0.008, green: 0.008, blue: 0.008)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
-    static let purpleGradient = LinearGradient(
-        colors: [Color(red: 0.62, green: 0.38, blue: 1.0), purpleLight],
+    static let goldGradient = LinearGradient(
+        colors: [Color(red: 0.94, green: 0.80, blue: 0.47), Color(red: 0.69, green: 0.53, blue: 0.23)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
+    static let purpleGradient = goldGradient
+
     static let sunsetGradient = LinearGradient(
-        colors: [pink, purple, sky],
+        colors: [goldLight, gold, goldDeep],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
     static let candyGradient = LinearGradient(
-        colors: [peach, pink, purpleLight],
+        colors: [pink, gold, goldDeep],
         startPoint: .leading, endPoint: .trailing
     )
 
     static let mintGradient = LinearGradient(
-        colors: [mint, sky],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-
-    static let goldGradient = LinearGradient(
-        colors: [gold, peach],
+        colors: [mint, Color(red: 0.76, green: 0.82, blue: 0.76)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
     static let glassStroke = LinearGradient(
-        colors: [Color.white.opacity(0.34), purpleLight.opacity(0.20), Color.white.opacity(0.04)],
+        colors: [Color.white.opacity(0.30), gold.opacity(0.24), Color.white.opacity(0.04)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 }
 
-// MARK: - 背景（极光 + 星屑 + 音符粒子）
+// MARK: - 背景（黑金微光 + 星屑）
 
 struct AppBackground: View {
     var particles: Bool = true
@@ -109,50 +112,50 @@ struct AppBackground: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
-            LinearGradient(colors: [Color.clear, Color.black.opacity(0.28)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [Color.clear, Color.black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
     }
 }
 
-/// 静态极光：低动效/UI 测试模式下仍有丰富的色彩层次
+/// 静态微光：低动效/UI 测试模式下仍有黑金层次
 struct StaticAurora: View {
     var body: some View {
         ZStack {
-            RadialGradient(colors: [Theme.purple.opacity(0.36), .clear], center: UnitPoint(x: 0.86, y: 0.06), startRadius: 8, endRadius: 320)
-            RadialGradient(colors: [Theme.pink.opacity(0.22), .clear], center: UnitPoint(x: 0.06, y: 0.26), startRadius: 8, endRadius: 290)
-            RadialGradient(colors: [Theme.sky.opacity(0.18), .clear], center: UnitPoint(x: 0.82, y: 0.70), startRadius: 8, endRadius: 330)
-            RadialGradient(colors: [Theme.purpleLight.opacity(0.18), .clear], center: UnitPoint(x: 0.12, y: 0.94), startRadius: 8, endRadius: 300)
-            RadialGradient(colors: [Theme.gold.opacity(0.08), .clear], center: UnitPoint(x: 0.5, y: 0.45), startRadius: 8, endRadius: 240)
+            RadialGradient(colors: [Theme.gold.opacity(0.16), .clear], center: UnitPoint(x: 0.86, y: 0.06), startRadius: 8, endRadius: 320)
+            RadialGradient(colors: [Theme.goldDeep.opacity(0.14), .clear], center: UnitPoint(x: 0.06, y: 0.26), startRadius: 8, endRadius: 290)
+            RadialGradient(colors: [Theme.gold.opacity(0.07), .clear], center: UnitPoint(x: 0.82, y: 0.70), startRadius: 8, endRadius: 330)
+            RadialGradient(colors: [Theme.goldLight.opacity(0.06), .clear], center: UnitPoint(x: 0.12, y: 0.94), startRadius: 8, endRadius: 300)
+            RadialGradient(colors: [Theme.goldDeep.opacity(0.05), .clear], center: UnitPoint(x: 0.5, y: 0.45), startRadius: 8, endRadius: 240)
         }
     }
 }
 
-/// 缓慢漂移的极光光斑
+/// 缓慢漂移的金色微光光斑
 struct AuroraField: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 let blobs: [(Color, CGFloat, CGFloat, CGFloat, Double)] = [
-                    (Theme.purple, 0.86, 0.08, 250, 0.22),
-                    (Theme.pink, 0.08, 0.26, 230, 0.18),
-                    (Theme.sky, 0.82, 0.70, 250, 0.16),
-                    (Theme.purpleLight, 0.12, 0.94, 250, 0.20),
-                    (Theme.gold, 0.48, 0.48, 190, 0.12)
+                    (Theme.gold, 0.86, 0.08, 250, 0.16),
+                    (Theme.goldDeep, 0.08, 0.26, 230, 0.13),
+                    (Theme.goldLight, 0.82, 0.70, 250, 0.10),
+                    (Theme.goldDeep, 0.12, 0.94, 250, 0.14),
+                    (Theme.gold, 0.48, 0.48, 190, 0.09)
                 ]
                 context.addFilter(.blur(radius: 55))
                 for (i, b) in blobs.enumerated() {
                     let phase = Double(i) * 1.7
-                    let cx = size.width * b.1 + CGFloat(sin(t * b.4 + phase)) * 62
-                    let cy = size.height * b.2 + CGFloat(cos(t * b.4 * 0.8 + phase * 1.3)) * 78
+                    let cx = size.width * b.1 + CGFloat(sin(t * b.4 + phase)) * 58
+                    let cy = size.height * b.2 + CGFloat(cos(t * b.4 * 0.8 + phase * 1.3)) * 72
                     let radius = b.3
                     let rect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
                     context.fill(
                         Path(ellipseIn: rect),
                         with: .radialGradient(
-                            Gradient(colors: [b.0.opacity(0.42), b.0.opacity(0.0)]),
+                            Gradient(colors: [b.0.opacity(0.34), b.0.opacity(0.0)]),
                             center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: radius
                         )
                     )
@@ -162,8 +165,9 @@ struct AuroraField: View {
     }
 }
 
+/// 星屑粒子：四角星芒与细小光点（无音符）
 struct ParticleField: View {
-    var count: Int = 34
+    var count: Int = 26
     var animate: Bool = true
 
     var body: some View {
@@ -183,31 +187,21 @@ struct ParticleField: View {
     }
 
     private func draw(context: inout GraphicsContext, size: CGSize, t: Double) {
-        let palette: [Color] = [Theme.purpleLight, Theme.pink, Theme.sky, Theme.gold, Theme.mint]
+        let palette: [Color] = [Theme.gold, Theme.goldLight, Theme.pink, Theme.sky]
         let span = size.height + 70
         for i in 0..<count {
             let seed = Double(i) * 12.9898
             let x0 = (sin(seed) * 0.5 + 0.5) * size.width
             let y0 = (cos(seed * 1.7) * 0.5 + 0.5) * size.height
             let speed = 0.15 + abs(sin(seed * 2.3)) * 0.35
-            let drift = sin(t * speed + seed) * 22
-            let rise = (t * (6 + speed * 14)).truncatingRemainder(dividingBy: span)
+            let drift = sin(t * speed + seed) * 20
+            let rise = (t * (5 + speed * 12)).truncatingRemainder(dividingBy: span)
             let y = (y0 - rise + span * 2).truncatingRemainder(dividingBy: span) - 35
             let color = palette[i % palette.count]
-            let alpha = 0.14 + abs(cos(t * 0.6 + seed)) * 0.34
-            let kind = i % 5
-            if kind == 0 {
-                // 漂浮的小音符，呼应「音羽」的声音主题
-                let glyph = i % 2 == 0 ? "♪" : "♫"
-                let fontSize = CGFloat(10 + abs(sin(seed * 3.1)) * 6)
-                var resolved = context.resolve(
-                    Text(glyph).font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                )
-                resolved.shading = .color(color.opacity(alpha + 0.08))
-                context.draw(resolved, at: CGPoint(x: x0 + drift, y: y), anchor: .center)
-            } else if kind == 1 {
+            let alpha = 0.08 + abs(cos(t * 0.6 + seed)) * 0.24
+            if i % 4 == 0 {
                 // 四角星芒
-                let r = 2.2 + abs(sin(seed * 2.1)) * 2.8
+                let r = 2.2 + abs(sin(seed * 2.1)) * 2.4
                 let c = CGPoint(x: x0 + drift, y: y)
                 var path = Path()
                 path.move(to: CGPoint(x: c.x, y: c.y - r))
@@ -215,9 +209,9 @@ struct ParticleField: View {
                 path.addQuadCurve(to: CGPoint(x: c.x, y: c.y + r), control: CGPoint(x: c.x + r * 0.2, y: c.y + r * 0.2))
                 path.addQuadCurve(to: CGPoint(x: c.x - r, y: c.y), control: CGPoint(x: c.x - r * 0.2, y: c.y + r * 0.2))
                 path.addQuadCurve(to: CGPoint(x: c.x, y: c.y - r), control: CGPoint(x: c.x - r * 0.2, y: c.y - r * 0.2))
-                context.fill(path, with: .color(color.opacity(min(1, alpha + 0.1))))
+                context.fill(path, with: .color(color.opacity(min(1, alpha + 0.08))))
             } else {
-                let radius = 1.2 + abs(sin(seed * 3.1)) * 2.0
+                let radius = 1.0 + abs(sin(seed * 3.1)) * 1.6
                 let rect = CGRect(x: x0 + drift, y: y, width: radius * 2, height: radius * 2)
                 context.fill(Path(ellipseIn: rect), with: .color(color.opacity(alpha)))
             }

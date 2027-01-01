@@ -192,4 +192,230 @@ final class CoreLogicTests: XCTestCase {
         let emptyDB = try makeDB()
         XCTAssertThrowsError(try GrowthService(db: emptyDB).analyze(periodDays: 30))
     }
+
+    // MARK: - 真实截图版式解析（单作品 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）
+
+    private func blk(_ text: String, _ x: Double, _ y: Double, _ w: Double = 0.2) -> OCRBlock {
+        OCRBlock(text: text, x: x, y: y, w: w, h: 0.018)
+    }
+
+    private func num(_ r: ScreenshotParseResult, _ key: String) -> Double? {
+        r.fields.first { $0.key == key }?.value.flatMap { OCRService.parseNumber($0) }
+    }
+
+    func testScreenshotParserRealLayouts() {
+        // 1) 单作品数据详情
+        let wd = ScreenshotParser.parse(blocks: [
+            blk("作品数据详情", 0.36, 0.93, 0.28),
+            blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
+            blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
+            blk("作品共获得265流量激励", 0.06, 0.82, 0.6),
+            blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1), blk("评论量", 0.72, 0.625, 0.1),
+            blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06), blk("60", 0.72, 0.60, 0.05),
+            blk("收藏量", 0.08, 0.57, 0.1), blk("弹幕量", 0.40, 0.57, 0.1),
+            blk("52", 0.08, 0.545, 0.06), blk("0", 0.40, 0.545, 0.04),
+            blk("完播率", 0.08, 0.515, 0.1), blk("2s跳出率", 0.40, 0.515, 0.12),
+            blk("9.12%", 0.08, 0.49, 0.08), blk("41.31%", 0.40, 0.49, 0.1)
+        ])
+        XCTAssertEqual(wd.screenType, "work_detail")
+        XCTAssertEqual(wd.fields.first { $0.key == "title" }?.value, "别跑姐姐#声控男友#氛围感配音#极品青受")
+        XCTAssertEqual(wd.fields.first { $0.key == "publish_time" }?.value, "2026-12-30 21:19")
+        XCTAssertEqual(num(wd, "plays") ?? -1, 12000)
+        XCTAssertEqual(num(wd, "likes") ?? -1, 304)
+        XCTAssertEqual(num(wd, "comments") ?? -1, 60)
+        XCTAssertEqual(num(wd, "collects") ?? -1, 52)
+        XCTAssertEqual(num(wd, "danmaku") ?? -1, 0)
+        XCTAssertEqual(num(wd, "completion_rate") ?? -1, 0.0912, accuracy: 0.0001)
+        XCTAssertEqual(num(wd, "bounce_rate_2s") ?? -1, 0.4131, accuracy: 0.0001)
+        XCTAssertEqual(num(wd, "traffic_incentive") ?? -1, 265)
+
+        // 2) 作品分析列表（前几个作品，时长与发布日期同一行）
+        let wl = ScreenshotParser.parse(blocks: [
+            blk("数据中心", 0.38, 0.93, 0.2),
+            blk("投稿", 0.07, 0.875, 0.06), blk("全部作品", 0.52, 0.875, 0.14), blk("近90天", 0.8, 0.875, 0.12),
+            blk("新年第一吻#声控男友#配音#声优小剧场", 0.28, 0.84, 0.6),
+            blk("00:23", 0.15, 0.80, 0.08), blk("2027-01-01 00:34 发布", 0.28, 0.795, 0.34),
+            blk("播放", 0.15, 0.77, 0.06), blk("点赞", 0.38, 0.77, 0.06), blk("评论", 0.6, 0.77, 0.06), blk("分享", 0.8, 0.77, 0.06),
+            blk("483", 0.15, 0.745, 0.06), blk("15", 0.38, 0.745, 0.04), blk("2", 0.6, 0.745, 0.03), blk("2", 0.8, 0.745, 0.03),
+            blk("作品共获得28流量激励", 0.1, 0.72, 0.5),
+            blk("我也去#声控男友 #声控小剧场", 0.28, 0.48, 0.6),
+            blk("00:33", 0.15, 0.435, 0.08), blk("2026-12-28 21:47 发布", 0.28, 0.43, 0.34)
+        ])
+        XCTAssertEqual(wl.screenType, "work_list")
+        XCTAssertEqual(wl.fields.first { $0.key == "work_title_1" }?.value, "新年第一吻#声控男友#配音#声优小剧场")
+        XCTAssertEqual(wl.fields.first { $0.key == "work_publish_time_1" }?.value, "2027-01-01 00:34")
+        XCTAssertEqual(num(wl, "work_duration_1") ?? -1, 23)
+        XCTAssertEqual(num(wl, "work_plays_1") ?? -1, 483)
+        XCTAssertEqual(num(wl, "work_likes_1") ?? -1, 15)
+        XCTAssertEqual(num(wl, "work_comments_1") ?? -1, 2)
+        XCTAssertEqual(num(wl, "work_shares_1") ?? -1, 2)
+        XCTAssertEqual(num(wl, "work_traffic_1") ?? -1, 28)
+        XCTAssertEqual(num(wl, "work_duration_2") ?? -1, 33)
+        XCTAssertNil(num(wl, "work_plays_2"), "没有指标行的作品不应编造数值")
+
+        // 3) 粉丝分析（基础数据 + 关注来源）
+        let fd = ScreenshotParser.parse(blocks: [
+            blk("基础数据", 0.06, 0.84, 0.14),
+            blk("粉丝指数", 0.08, 0.81, 0.12), blk("30日互动粉丝", 0.38, 0.81, 0.18),
+            blk("1.2万", 0.08, 0.785, 0.1), blk("267", 0.38, 0.785, 0.08),
+            blk("近7日0.03%", 0.08, 0.762, 0.16), blk("近7日-0.74%", 0.38, 0.762, 0.18),
+            blk("30日取关粉丝", 0.08, 0.73, 0.18), blk("191", 0.08, 0.705, 0.08), blk("7日取关49", 0.08, 0.682, 0.14),
+            blk("关注来源", 0.06, 0.38, 0.12),
+            blk("视频推荐 76.7% +228.6%", 0.06, 0.27, 0.8)
+        ])
+        XCTAssertEqual(fd.screenType, "fan_data")
+        XCTAssertEqual(num(fd, "fan_index") ?? -1, 12000)
+        XCTAssertEqual(num(fd, "fan_active_30d") ?? -1, 267)
+        XCTAssertEqual(num(fd, "fan_active_change_7d") ?? 1, -0.0074, accuracy: 0.0001)
+        XCTAssertEqual(num(fd, "fan_unfollow_30d") ?? -1, 191)
+        XCTAssertEqual(num(fd, "fan_unfollow_7d") ?? -1, 49)
+        XCTAssertEqual(fd.fields.first { $0.key == "fan_source_top" }?.value, "视频推荐")
+        XCTAssertEqual(num(fd, "fan_source_top_share") ?? -1, 0.767, accuracy: 0.0001)
+        XCTAssertEqual(fd.fields.first { $0.key == "fan_source_top_change" }?.value, "+228.6%")
+
+        // 4) 粉丝画像（柱状图刻度 60%/30%/0% 不可当占比）
+        let fp = ScreenshotParser.parse(blocks: [
+            blk("粉丝画像", 0.38, 0.88, 0.14),
+            blk("核心结论", 0.06, 0.86, 0.12), blk("近期<23粉丝群体占比较大", 0.06, 0.83, 0.7),
+            blk("性别", 0.06, 0.78, 0.08), blk("男 27%", 0.06, 0.72, 0.1), blk("女 73%", 0.28, 0.72, 0.1),
+            blk("年龄", 0.06, 0.67, 0.08), blk("<23粉丝人数最多", 0.06, 0.645, 0.24),
+            blk("60%", 0.05, 0.58, 0.07), blk("30%", 0.05, 0.55, 0.07), blk("0%", 0.05, 0.52, 0.05),
+            blk("<23", 0.22, 0.48, 0.08), blk("24-30", 0.38, 0.48, 0.1), blk("31-40", 0.52, 0.48, 0.1),
+            blk("41-50", 0.66, 0.48, 0.1), blk(">50", 0.8, 0.48, 0.08),
+            blk("城市", 0.06, 0.42, 0.08), blk("广东粉丝人数最多", 0.06, 0.395, 0.24),
+            blk("广东", 0.12, 0.24, 0.08), blk("山东", 0.24, 0.24, 0.08), blk("江苏", 0.36, 0.24, 0.08), blk("河北", 0.48, 0.24, 0.08)
+        ])
+        XCTAssertEqual(fp.screenType, "fan_portrait")
+        XCTAssertEqual(fp.fields.first { $0.key == "fan_portrait_conclusion" }?.value, "近期<23粉丝群体占比较大")
+        XCTAssertEqual(fp.fields.first { $0.key == "fan_age_top" }?.value, "<23")
+        XCTAssertEqual(fp.fields.first { $0.key == "fan_age_list" }?.value, "<23/24-30/31-40/41-50/>50")
+        XCTAssertEqual(fp.fields.first { $0.key == "fan_city_top" }?.value, "广东")
+        XCTAssertEqual(fp.fields.first { $0.key == "fan_city_list" }?.value, "广东/山东/江苏/河北")
+        XCTAssertEqual(num(fp, "fan_gender_male") ?? -1, 0.27, accuracy: 0.0001)
+        XCTAssertEqual(num(fp, "fan_gender_female") ?? -1, 0.73, accuracy: 0.0001)
+        XCTAssertNil(fp.fields.first { $0.key == "fan_age_1" }, "柱状图纵轴刻度不应被写入粉丝占比")
+
+        // 5) 粉丝兴趣（兴趣分布 + 常搜词）
+        let fi = ScreenshotParser.parse(blocks: [
+            blk("核心结论", 0.06, 0.83, 0.12), blk("近期全部粉丝关注随拍最多", 0.06, 0.80, 0.6),
+            blk("兴趣分布", 0.06, 0.75, 0.12), blk("随拍是粉丝最感兴趣的", 0.06, 0.725, 0.4),
+            blk("随拍", 0.15, 0.54, 0.08), blk("二次元", 0.3, 0.54, 0.1), blk("游戏", 0.45, 0.54, 0.08), blk("剧情", 0.58, 0.54, 0.08),
+            blk("全部粉丝常搜的词", 0.06, 0.42, 0.3),
+            blk("民国风", 0.06, 0.38, 0.12), blk("查看热词", 0.78, 0.375, 0.16), blk("568", 0.06, 0.355, 0.08),
+            blk("少帅", 0.06, 0.32, 0.08), blk("查看热词", 0.78, 0.315, 0.16), blk("478", 0.06, 0.295, 0.08)
+        ])
+        XCTAssertEqual(fi.screenType, "fan_interest")
+        XCTAssertEqual(fi.fields.first { $0.key == "fan_interest_conclusion" }?.value, "近期全部粉丝关注随拍最多")
+        XCTAssertEqual(fi.fields.first { $0.key == "fan_interest_top" }?.value, "随拍")
+        XCTAssertEqual(fi.fields.first { $0.key == "fan_interest_list" }?.value, "随拍/二次元/游戏/剧情")
+        XCTAssertEqual(fi.fields.first { $0.key == "fan_search_1" }?.value, "民国风 568")
+        XCTAssertEqual(fi.fields.first { $0.key == "fan_search_2" }?.value, "少帅 478")
+
+        // 6) 本地解析与 AI 合并：本地有效值优先，AI 只补缺
+        let local = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail",
+            fields: [ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil)],
+            candidates: nil, warnings: nil)
+        let ai = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail",
+            fields: [ParsedField(key: "plays", value: "99999", raw: nil, confidence: 0.9, ambiguity: 0, note: nil, bbox: nil),
+                     ParsedField(key: "likes", value: "304", raw: nil, confidence: 0.9, ambiguity: 0, note: nil, bbox: nil)],
+            candidates: nil, warnings: nil)
+        let merged = ScreenshotParser.merge(local: local, ai: ai)
+        XCTAssertEqual(merged.fields.first { $0.key == "plays" }?.value, "12000")
+        XCTAssertEqual(merged.fields.first { $0.key == "likes" }?.value, "304")
+    }
+
+    func testScreenshotImportAndFanInsights() throws {
+        let db = try makeDB()
+        func record(_ type: String, _ result: ScreenshotParseResult) throws -> ScreenshotRecord {
+            let rec = ScreenshotRecord(id: ID.new(), fileName: "t.jpg", localPath: "Screenshots/t.jpg", fileSha256: ID.new(),
+                                       screenType: type, importedAt: Date(), ocrStatus: "success", ocrText: nil,
+                                       parsedJson: nil, parserEngine: "vision+local", parserVer: "1.1.0",
+                                       linkedWorkId: nil, reviewStatus: "draft")
+            let repo = ScreenshotRepo(db: db)
+            try repo.insert(rec)
+            let fields = result.fields.map { pf in
+                ScreenshotField(id: ID.new(), screenshotId: rec.id, fieldKey: pf.key, rawValue: pf.raw ?? pf.value,
+                                parsedValue: pf.value ?? "", normalizedNum: OCRService.parseNumber(pf.value),
+                                confidence: pf.confidence, ambiguity: pf.ambiguity, issueNote: pf.note,
+                                confirmedValue: nil, isConfirmed: false, bboxJson: nil)
+            }
+            try repo.replaceFields(screenshotId: rec.id, fields: fields)
+            return rec
+        }
+
+        let wd = ScreenshotParser.parse(blocks: [
+            blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
+            blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
+            blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1),
+            blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06),
+            blk("收藏量", 0.08, 0.57, 0.1), blk("52", 0.08, 0.545, 0.06),
+            blk("完播率", 0.08, 0.515, 0.1), blk("9.12%", 0.08, 0.49, 0.08)
+        ])
+        let wdRec = try record("work_detail", wd)
+        let wdRes = try ScreenshotImporter.apply(db: db, screenshot: wdRec, screenType: "work_detail",
+                                                 fields: try ScreenshotRepo(db: db).fields(screenshotId: wdRec.id), values: [:])
+        let wid = try XCTUnwrap(wdRes.workId)
+        let work = try XCTUnwrap(try WorkRepo(db: db).fetchAll().first { $0.id == wid })
+        XCTAssertEqual(work.title, "别跑姐姐#声控男友#氛围感配音#极品青受")
+        XCTAssertEqual(work.topics, ["声控男友", "氛围感配音", "极品青受"])
+        let snap = try XCTUnwrap(try SnapshotRepo(db: db).current(workId: wid))
+        XCTAssertEqual(snap.plays, 12000)
+        XCTAssertEqual(snap.likes, 304)
+        XCTAssertEqual(snap.collects, 52)
+        XCTAssertEqual(try XCTUnwrap(snap.completionRate), 0.0912, accuracy: 0.0001)
+
+        let fdResult = ScreenshotParser.parse(blocks: [
+            blk("基础数据", 0.06, 0.84, 0.14),
+            blk("粉丝指数", 0.08, 0.81, 0.12), blk("30日互动粉丝", 0.38, 0.81, 0.18),
+            blk("1.2万", 0.08, 0.785, 0.1), blk("267", 0.38, 0.785, 0.08),
+            blk("近7日-0.74%", 0.38, 0.762, 0.18),
+            blk("关注来源", 0.06, 0.38, 0.12),
+            blk("视频推荐 76.7% +228.6%", 0.06, 0.27, 0.8)
+        ])
+        let fdRec = try record("fan_data", fdResult)
+        _ = try ScreenshotImporter.apply(db: db, screenshot: fdRec, screenType: "fan_data",
+                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fdRec.id), values: [:])
+        let analysis = try XCTUnwrap(FanInsightStore(db: db).latestAnalysis())
+        XCTAssertEqual(analysis.fanIndex, 12000)
+        XCTAssertEqual(analysis.active30d, 267)
+        XCTAssertEqual(try XCTUnwrap(analysis.activeChange7d), -0.0074, accuracy: 0.0001)
+        XCTAssertEqual(analysis.sourceTop, "视频推荐")
+        XCTAssertEqual(try XCTUnwrap(analysis.sourceTopShare), 0.767, accuracy: 0.0001)
+        XCTAssertEqual(try StatsService(db: db).accountFollowers(), 12000)
+
+        let fpResult = ScreenshotParser.parse(blocks: [
+            blk("核心结论", 0.06, 0.86, 0.12), blk("近期<23粉丝群体占比较大", 0.06, 0.83, 0.7),
+            blk("男 27%", 0.06, 0.72, 0.1), blk("女 73%", 0.28, 0.72, 0.1),
+            blk("<23粉丝人数最多", 0.06, 0.645, 0.24), blk("广东粉丝人数最多", 0.06, 0.395, 0.24),
+            blk("广东", 0.12, 0.24, 0.08), blk("山东", 0.24, 0.24, 0.08)
+        ])
+        let fpRec = try record("fan_portrait", fpResult)
+        _ = try ScreenshotImporter.apply(db: db, screenshot: fpRec, screenType: "fan_portrait",
+                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fpRec.id), values: [:])
+        let portrait = try XCTUnwrap(FanInsightStore(db: db).latestPortrait())
+        XCTAssertEqual(portrait.genderMale ?? -1, 0.27, accuracy: 0.0001)
+        XCTAssertEqual(portrait.ageTop, "<23")
+        XCTAssertEqual(portrait.cityTop, "广东")
+
+        let fiResult = ScreenshotParser.parse(blocks: [
+            blk("核心结论", 0.06, 0.83, 0.12), blk("近期全部粉丝关注随拍最多", 0.06, 0.80, 0.6),
+            blk("随拍", 0.15, 0.54, 0.08), blk("二次元", 0.3, 0.54, 0.1),
+            blk("全部粉丝常搜的词", 0.06, 0.42, 0.3),
+            blk("民国风", 0.06, 0.38, 0.12), blk("568", 0.06, 0.355, 0.08),
+            blk("少帅", 0.06, 0.32, 0.08), blk("478", 0.06, 0.295, 0.08)
+        ])
+        let fiRec = try record("fan_interest", fiResult)
+        _ = try ScreenshotImporter.apply(db: db, screenshot: fiRec, screenType: "fan_interest",
+                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fiRec.id), values: [:])
+        let interest = try XCTUnwrap(FanInsightStore(db: db).latestInterest())
+        XCTAssertEqual(interest.top, "随拍")
+        XCTAssertEqual(interest.list, ["随拍", "二次元"])
+        XCTAssertEqual(interest.searches, ["民国风 568", "少帅 478"])
+
+        // 清空业务数据时粉丝截图数据一并移除
+        try BackupService(db: db).clearBusinessData()
+        XCTAssertNil(FanInsightStore(db: db).latestAnalysis())
+        XCTAssertNil(FanInsightStore(db: db).latestPortrait())
+        XCTAssertNil(FanInsightStore(db: db).latestInterest())
+    }
 }

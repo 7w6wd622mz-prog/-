@@ -73,7 +73,7 @@ struct ImportView: View {
                         Text("选择抖音截图")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("支持账号主页、作品列表、单作品数据、粉丝数据、评论区。先本地 OCR，再由 DeepSeek 结构化；发送给接口的只有识别出的文字，不发送原图。")
+                        Text("支持 5 类真实截图：单作品数据详情、作品分析（前几个作品）、粉丝分析、粉丝画像、粉丝兴趣；也兼容账号主页与评论区。先本地 Vision OCR + 规则解析（不联网也能识别），配置 DeepSeek 后再补充结构化；发送给接口的只有识别出的文字，不发送原图。")
                             .font(.caption2)
                             .foregroundStyle(Theme.textSecondary)
                     }
