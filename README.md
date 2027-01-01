@@ -8,7 +8,11 @@
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
 - 版本：v1.4（Build 8），数据库 `user_version = 3`（21 张表，v3 仅新增 `work_comparisons`，v1.4 无迁移）
 
-{{VERIFY_BLOCK}}
+> ⚠️ 构建验证状态（如实说明）：
+> - **Linux 逻辑回归（v1.4 Build 8 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **152 项**运行时测试全部通过（含 v1.4 新增的文案综合预测与手动回填 19 项），见 `scripts/linux-check/run.sh`。
+> - **macOS 构建（v1.4 Build 8 已通过）**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功（run `53098229626`）：1,528,922 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `1.4 (8)`，最低 iOS 16.0，SHA-256 `6e9ea72feec27e80bf1315a89035c25c7809f37a00521b6494f09138a13890af`。
+> - **模拟器测试（v1.4 Build 8 已通过，iOS 18.5 / iPhone 16）**：单元测试 **17/17** 通过（80.873 秒，含 5 项真实截图 Vision 端到端测试与 `testCopyFeaturePredictionAndManualSettlement`）；UI 冒烟测试 **317.393 秒**通过（run `53098229588`），产出 23 张附件截图 + 2 张 simctl 截图（新增 `07_predict_1_form` ~ `07_predict_4_settled` 四张，覆盖待回填入口、回填表单、输入 42000 即时命中提示、保存后记录变为已回填）。
+> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低对比归因 / 文案）、录音与播放；需真机与真实 Key 验证。
 ---
 
 ## 一、构建未签名 IPA（不代签名）
@@ -296,4 +300,11 @@ YinyuAccount/
 
 ### 9.5 验证记录（v1.4 Build 8）
 
-{{V14_VERIFY}}
+| 检查 | 结果 |
+|---|---|
+| Linux 逻辑回归（`scripts/linux-check/run.sh`） | **152/152 通过**（新增 19 项：文案高分 94/100、系数 1.107；低分 0/100、系数 0.900；正文 <20 字 `applied=false` 系数 1.000；有文案预测按「文案综合匹配」取样 n=12；命中项可追溯 ≥5；预测依据含 `copy`；手动回填播放 41000 / 点赞 3200、计入战绩；修改回填改为 over 且 actual 行仍为 1；状态 settled；拒绝负数；`parseCountInput` 千分位/万/千/非法 4 项） |
+| GitHub Actions · Build Unsigned IPA（run `53098229626`） | **success**：`YinyuAccount-unsigned.ipa` 1,528,922 字节，arm64，无 `_CodeSignature` / `embedded.mobileprovision`，Info.plist 版本 `1.4 (8)`，最低 iOS 16.0，SHA-256 `6e9ea72feec27e80bf1315a89035c25c7809f37a00521b6494f09138a13890af` |
+| GitHub Actions · Simulator Tests（run `53098229588`，iOS 18.5 / iPhone 16） | **success**：单元测试 **17/17** 通过（80.873 秒，含 `testCopyFeaturePredictionAndManualSettlement` 与 5 项真实截图 Vision 测试）；UI 冒烟 `testLoginAndAllTabs` **317.393 秒**通过，产出 23 张附件截图 + 2 张模拟器截图（共 25 张，新增 `07_predict_1_form`、`07_predict_2_backfill`、`07_predict_3_backfill_filled`、`07_predict_4_settled`） |
+| 截图复核 | 登录页：纯黑底 + 暗金圆章金边声波 + 深色金边按钮；总览：背景近黑无棕金雾，卡片中性炭黑，金只出现在小图标、选中周期胶囊与 Tab 选中项；增长引擎：选中胶囊暗金 + 细金边，热力图为黑金单色；预测页顶部显示「有 1 条预测待回填 · 睡前只哄你一个人 · 预测播放 3.0万 ~ 7.6万 · 填写回填」，新作品预测表单含「作品文案（正文 / 口播稿）0 字」多行输入；回填页显示摘要（12 条 / 0.52 / 94/100），输入 42000 即时提示「落在预测区间内（3.0万 ~ 7.6万）」；保存后返回预测页：「预测真实性校验」2 条已回填、区间命中率 100%、平均误差 21%，记录「睡前只哄你一个人」已回填、文案综合 94/100 · 区间系数 x1.107、实际播放 4.2万 · 区间命中，按钮变为「修改回填」 |
+| 过程与修复 | 首轮 UI 冒烟（run `53089873044`）两次失败：① 进入高低作品对比页时模拟器偶发 60 秒未 idle，导致查询超时；② 重跑时已跑进回填页输入框，但被工作流 `-maximum-test-execution-time-allowance 420` 截断在 7 分钟。修复：将 UI 冒烟的执行上限放宽到 900 / 1500 秒；`IconBadge` 由 3 层叠加简化为单层黑金渐变以减轻软件渲染负担；随后通过（attempt 3，544.935 秒）。再将回填后的截图断言改为滚动到记录可见（`isHittable`）再截，最终 run `53098229588` 以 317.393 秒通过，`07_predict_4_settled` 完整展示回填后的校验统计与记录 |
+| 未验证 | 真机签名安装（全能签）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用（截图结构化 / 增长方案 / 高低对比归因 / 文案）、录音播放 |
