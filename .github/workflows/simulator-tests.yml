@@ -106,13 +106,23 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b || true
           xcrun simctl install "$UDID" "$APP"
+          # 先清理上次测试可能残留的进程，避免截到旧页面
+          xcrun simctl terminate "$UDID" com.ranyu.yinyuaccount || true
+          sleep 1
+          # 预热启动一次，消除冷启动延迟，保证开屏截图时机准确
           xcrun simctl launch "$UDID" com.ranyu.yinyuaccount -session_valid NO
-          sleep 3
+          sleep 5
+          xcrun simctl terminate "$UDID" com.ranyu.yinyuaccount || true
+          sleep 1
+          # 开屏进行中（约 2 秒）截一张；约 11 秒后应自动进入登录页
+          xcrun simctl launch "$UDID" com.ranyu.yinyuaccount -session_valid NO
+          sleep 2
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/00_splash.png"
           sleep 9
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/01_login.png"
           xcrun simctl terminate "$UDID" com.ranyu.yinyuaccount || true
           sleep 1
+          # 已登录：开屏结束后应进入总览
           xcrun simctl launch "$UDID" com.ranyu.yinyuaccount -session_valid YES
           sleep 12
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/02_dashboard.png"

@@ -1185,4 +1185,31 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(ftyp, "ftyp", "开屏音乐不是合法的 m4a 容器")
         XCTAssertEqual(SplashPlan.fallbackDuration, 9.45, accuracy: 0.001)
     }
+
+    /// 开屏控制器：不播放声音时也应在音频时长（9.45 秒）后自动结束（+0.35 秒兜底余量）
+    func testSplashControllerAutoFinish() {
+        let exp = expectation(description: "splash auto finish")
+        let controller = SplashAudioController()
+        controller.onFinish = { exp.fulfill() }
+        let started = Date()
+        controller.start()
+        wait(for: [exp], timeout: 13)
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertGreaterThan(elapsed, 9.0, "开屏结束过早：\(elapsed)")
+        XCTAssertLessThan(elapsed, 12.0, "开屏结束过晚：\(elapsed)")
+        // 重复 start 不应重置计时或重复触发
+        controller.start()
+        controller.stop()
+    }
+
+    /// 开屏控制器：stop()（点击跳过）后不再触发结束回调
+    func testSplashControllerStopCancelsFinish() {
+        let controller = SplashAudioController()
+        let exp = expectation(description: "should not finish")
+        exp.isInverted = true
+        controller.onFinish = { exp.fulfill() }
+        controller.start()
+        controller.stop()
+        wait(for: [exp], timeout: 1.0)
+    }
 }

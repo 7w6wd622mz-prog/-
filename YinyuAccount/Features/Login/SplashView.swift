@@ -24,9 +24,15 @@ final class SplashAudioController: ObservableObject {
         #endif
     }
 
+    /// UI 自动化测试专用：保持开屏不自动结束，直到点击跳过（正式运行不会触发）
+    private var holdsForUITest: Bool {
+        Theme.isUITestRun && ProcessInfo.processInfo.environment["YINYU_SPLASH_HOLD"] == "1"
+    }
+
     func start() {
         guard startWall == nil else { return }
         startWall = Date()
+        if holdsForUITest { return }
         // 兜底：音频不可用 / 被系统打断时也在相同时长结束（真机正常时由音频播放完成通知精确触发）
         let work = DispatchWorkItem { [weak self] in self?.finishOnce() }
         fallbackWork = work
