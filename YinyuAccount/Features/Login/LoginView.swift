@@ -89,23 +89,23 @@ struct LoginView: View {
                     .shadow(color: Theme.pink.opacity(0.35), radius: 12, x: 0, y: 2)
                 EqualizerBars(color: .white, barCount: 5, maxHeight: 38)
 
-                // 环绕的小装饰，让登录页更有「声音」氛围
-                Image(systemName: "music.note")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.pink)
-                    .offset(x: -66, y: float ? -22 : -28)
+                // 环绕的小装饰（黑金主题，不使用音符）
                 Image(systemName: "sparkles")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.gold)
                     .offset(x: 66, y: float ? -8 : -2)
                 Image(systemName: "heart.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.sky)
+                    .foregroundStyle(Theme.pink)
                     .offset(x: 56, y: float ? 44 : 50)
                 Image(systemName: "waveform")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.mint)
                     .offset(x: -58, y: float ? 38 : 32)
+                Image(systemName: "sparkle")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.goldDeep)
+                    .offset(x: -66, y: float ? -22 : -28)
             }
             .frame(width: 160, height: 150)
 
