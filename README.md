@@ -1,21 +1,20 @@
-# 音羽陪跑账号分析（iOS v2.2）
+# 音羽陪跑账号分析（iOS v2.3）
 
-仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。v2.0 开启 ProMotion 120Hz 并重写背景动效/卡片渲染，账号总览的净涨粉与粉丝数改由「粉丝分析截图」的 30 日/7 日净增与粉丝指数自动补齐，并新增「AI 文案库」——根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转脚本。v2.1 修复「编辑 / 更新数据后截图识别的指标变空」，编辑页会带入当前快照并对留空字段保留原值；同时支持一次选择多张作品截图（单作品数据 / 作品分析列表）合并为同一作品并补齐空缺字段。v2.2 增强单作品三张分屏综合解析：平均播放时长、涨粉数、脱粉数与流量指标即使分散在不同截图也能自动归为同一作品并一次填满 9 项指标；粉丝分析 / 画像 / 兴趣支持同类型多张截图合并互补；每张截图与合并结果都显示综合置信度，并新增「AI 校准置信度」让 DeepSeek 只依据 OCR 文字复核数值、补齐漏识别字段与重新评估置信度。
+仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。v2.0 开启 ProMotion 120Hz 并重写背景动效/卡片渲染，账号总览的净涨粉与粉丝数改由「粉丝分析截图」的 30 日/7 日净增与粉丝指数自动补齐，并新增「AI 文案库」——根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转脚本。v2.1 修复「编辑 / 更新数据后截图识别的指标变空」，编辑页会带入当前快照并对留空字段保留原值；同时支持一次选择多张作品截图（单作品数据 / 作品分析列表）合并为同一作品并补齐空缺字段。v2.2 增强单作品三张分屏综合解析：平均播放时长、涨粉数、脱粉数与流量指标即使分散在不同截图也能自动归为同一作品并一次填满 9 项指标；粉丝分析 / 画像 / 兴趣支持同类型多张截图合并互补；每张截图与合并结果都显示综合置信度，并新增「AI 校准置信度」让 DeepSeek 只依据 OCR 文字复核数值、补齐漏识别字段与重新评估置信度。v2.3 新增黑金科技感开屏界面：以「欢迎登录音羽陪跑账号运营分析工作台」为主题，包含 HUD 圆环、真实音频波形、打字机欢迎语与进度条，背景音乐（由上传的 9 秒视频提取的 m4a）与开屏动画严格同步，右上角可跳过并立即停止音频，底部居中水印「本软件由然羽工作室独家授权」。
 
 - 固定账号：`然羽的声音` / 初始密码：`1219962997`（仅本地校验，不开放注册）
 - 技术栈：SwiftUI + Swift Charts + Vision OCR + SQLite3 + Keychain + CryptoKit，**零第三方依赖**
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
-- 版本：v2.2（Build 11），数据库 `user_version = 4`（22 张表，v2.2 无迁移，更新保留历史记录）
+- 版本：v2.3（Build 12），数据库 `user_version = 4`（22 张表，v2.3 无迁移，更新保留历史记录）
 
 > ⚠️ 构建验证状态（如实说明）：
-> - **Linux 逻辑回归（v2.2 Build 11 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / AI 文案库 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图多图合并 / 截图校准 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **262 项**运行时测试全部通过（v2.2 新增 61 项：单作品三屏解析与时长格式、三图合并与 9 项指标、三图落库与截图关联、多作品不误合并、缺标题按时间并入、粉丝分析/画像/兴趣多图合并、粉丝单张非破坏合并、置信度计算/等级/手动补填、AI 校准解码/规范化/应用/提示词与未配置拒绝等），见 `scripts/linux-check/run.sh`；全部 Swift 源码与测试代码（含 SwiftUI 视图与测试）`swiftc -parse` 语法解析通过。
-> - **macOS 构建（v2.2 Build 11 已通过，run `53125759102`，5 分 16 秒）**：`YinyuAccount-unsigned.ipa` 1,743,190 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `2.2 (11)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`，最低 iOS 16.0，SHA-256 `e3331915198964cf6d524fd5d25d44064646b1fcc53cbb898a5b12ee3e0e174a`。
-> - **模拟器测试（v2.2 Build 11 已通过，iOS 18.5 / iPhone 16，run `53125759118`）**：单元测试 **20/20** 通过（122.169 秒，含新增 `testThreeScreenWorkDetailFanMergeConfidenceAndCalibration` 与 5 项真实截图 Vision 测试）；UI 冒烟 `testLoginAndAllTabs` **416.550 秒**通过，产出 29 张去重后的截图（30 张 XCTest 附件 + 2 张 simctl，`06_tab_我的` 重名）。
-> - **截图复核**：`04_tab_体检_粉丝画像` 中「粉丝分析（截图识别）」标题旁显示「置信 92%」、粉丝画像「置信 90%」，与演示数据一致；`08_edit_prefilled` / `08_edit_saved_detail` 仍确认编辑页带入 59200 等全部指标、保存后详情仍显示 5.9万 / 3009 / 403 / 183 / 1101 / 503；总览仍显示「净涨粉 +6」来自粉丝分析截图。
-> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / AI 校准置信度 / 增长方案 / 高低作品对比 / 文案 / AI 文案库批量生成）、录音与播放、iPhone 16 Pro 真机 120Hz 帧率；需真机与真实 Key 验证。
+> - **Linux 逻辑回归（v2.3 Build 12 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / AI 文案库 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图多图合并 / 截图校准 / 截图导入 / **开屏同步逻辑 `SplashPlan`** / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **280 项**运行时测试全部通过（v2.3 新增 18 项开屏逻辑：进度映射与钳制、剩余秒数、区间揭示、结尾淡出、欢迎语打字机、HUD 依次点亮、阶段文案、时间码、波形数量/归一化/重采样/点亮、定格进度、品牌与水印文案、Linux 无资源安全返回 nil），见 `scripts/linux-check/run.sh`；全部 Swift 源码与测试代码（含 SwiftUI 视图与测试）`swiftc -parse` 语法解析通过。
+> - **macOS 构建（v2.3 Build 12 已通过，run `53156750620`，3 分 21 秒）**：`YinyuAccount-unsigned.ipa` 1,979,695 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `2.3 (12)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`、`UILaunchScreen.UIColorName = LaunchBackground`、最低 iOS 16.0；包内含 `Payload/YinyuAccount.app/splash_bgm.m4a`（192,661 字节，AAC 44.1kHz 立体声，9.449 秒）与 `Assets.car`；SHA-256 `3706fad38db1fc669f67187403dfb14fc15156675bafacf94062a5889c11c2bd`。
+> - **模拟器测试（v2.3 Build 12 已通过，iOS 18.5 / iPhone 16，run `53156750607`）**：单元测试 **23/23** 通过（159.926 秒；新增 `testSplashPlanSyncAndAudioAsset` 0.011 秒、`testSplashControllerAutoFinish` 9.825 秒、`testSplashControllerStopCancelsFinish` 1.020 秒，原 5 项真实截图 Vision 测试保持通过）；UI 冒烟 `testLoginAndAllTabs` **620.296 秒**通过（先断言开屏品牌 / 欢迎语 / 水印 / 跳过按钮并截图 `00_splash`，点击跳过后 10 秒内进入登录页，后续全流程保持通过）。
+> - **截图复核**：`00_splash.png` 可见 `YINYU · WORKBENCH v2.3`、右上角「跳过」、HUD 圆环与「音羽」徽标、「音羽陪跑 / YINYU ACCOUNT ANALYTICS / 账号运营分析工作台」、完整欢迎语、三条 HUD 状态、90 段真实波形（62% 金色点亮）、`00:05 / 00:09 · 62%` 与「正在连接 AI 分析链路」、底部「本软件由然羽工作室独家授权」；共 30 张截图（含登录页、总览、增长引擎、体检置信度、文案库、预测回填、编辑带入）。
+> - **仍未验证**：真机安装（全能签签名）、**真机开屏背景音乐实际播放与静音键行为 / 真机 9.45 秒音画同步手感**（模拟器与测试环境不启动声音）、相册选图 + 真机 Vision OCR、DeepSeek 实际调用（截图结构化 / AI 校准置信度 / 增长方案 / 高低作品对比 / 文案 / AI 文案库批量生成）、iPhone 16 Pro 真机 120Hz 帧率、录音与播放；需真机与真实 Key 验证。
 > - **仓库状态提醒**：v2.0 构建时仓库已改为 Public；当前令牌没有仓库管理权限，如仍需私有请手动在 GitHub 仓库 Settings → General → Danger Zone 切回 Private。
-
 ---
 
 ## 一、构建未签名 IPA（不代签名）
@@ -460,4 +459,49 @@ YinyuAccount/
 | GitHub Actions · Simulator Tests（run `53125759118`，iOS 18.5 / iPhone 16） | **success**：单元测试 **20/20**（122.169 秒，新增 `testThreeScreenWorkDetailFanMergeConfidenceAndCalibration`；5 项真实截图 Vision 测试保持通过）；UI 冒烟 `testLoginAndAllTabs` **416.550 秒**通过；截图 29 张（含 `04_tab_体检_粉丝画像`：粉丝分析「置信 92%」、粉丝画像「置信 90%」可见） |
 | 截图复核 | `04_tab_体检_粉丝画像`：粉丝分析卡片标题旁「置信 92%」、粉丝画像卡片「置信 90%」；`08_edit_prefilled` / `08_edit_saved_detail` 与 v2.1 一致（编辑页带入 59200 等指标，保存后不清空）；总览「净涨粉 +6」等其余页面与 v2.1 一致 |
 | 未验证 | 真机安装（全能签签名）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用（结构化 / AI 校准 / 增长 / 对比 / 文案）、iPhone 16 Pro 真机 120Hz 帧率、录音与播放 |
+
+---
+
+## 十三、v2.3 更新：黑金科技感开屏与 9.45 秒背景音乐同步
+
+### 13.1 背景音乐（由上传的 9 秒视频提取）
+
+- 上传视频为 568×320 / 120fps 的黑底欢迎字幕片，音轨为 AAC 44.1kHz 立体声；用 ffmpeg 提取并转码为 `YinyuAccount/Resources/splash_bgm.m4a`（192,661 字节，9.449 秒，约 160kbps AAC）。
+- 通过 Xcode 16 文件系统同步组随 App 打包到 `Payload/YinyuAccount.app/splash_bgm.m4a`；`SplashPlan.audioURL()` 依次在根目录、`Resources`、`Resources/Splash`、`Splash` 查找并带资源目录兜底，资源缺失时仍按 9.45 秒兜底时长结束。
+- 真机使用 `AVPlayer` 播放，`AVAudioSession` 配置为 `.ambient + [.mixWithOthers]`：尊重静音键，不打断用户正在播放的音乐；开屏结束或跳过时 `setActive(false, options: .notifyOthersOnDeactivation)` 交还音频。
+- **播放范围**：仅在真机播放；UI 自动化测试（`YINYU_DISABLE_PARTICLES=1`）、单元测试宿主（`XCTestConfigurationFilePath`）与模拟器（CI 无音频设备，避免阻塞启动主线程）都不启动声音，时长仍按 9.45 秒推进。
+
+### 13.2 开屏界面元素（曜石黑 × 香槟金）
+
+- **背景**：`Theme.bgGradient` + 呼吸金色光晕 + Canvas 网格（随进度漂移）、36 颗上升粒子（银白为主、每 6 颗 1 颗淡金）、3 圈雷达扩散波、金色扫描线、四角取景角标、中心向外暗角。
+- **中央 HUD 圆环**（`SplashHudRing`，直径随屏高 188~250pt）：72 格刻度环（主刻度金色）、与进度同步的金色进度弧（带光点头）、金色主弧 + 银色副弧、36 点内圈、雷达扫掠扇面；中心 `106pt` 圆形徽标显示「音羽 / YINYU」。
+- **文字**：
+  - 主标题「音羽陪跑」44pt 圆角重字重，流动金色渐变（随进度扫过高光）+ 柔光阴影；
+  - `YINYU ACCOUNT ANALYTICS` + 两侧金线，副标题「账号运营分析工作台」；
+  - 欢迎语「欢迎登录音羽陪跑账号运营分析工作台」以打字机效果逐字显示（进度 0.12→0.54），完成前带金色光标；
+  - 三条 HUD 状态依次点亮（0.24 起每 0.10 进度一条）：`VISION OCR · 截图识别引擎`、`DEEPSEEK · AI 分析链路`、`LOCAL SQLITE · 本机数据安全`。
+- **音频可视化**：90 根柱状真实波形（`SplashPlan.waveform` 为按音轨 90 段计算的归一化 RMS），已播放金色、未播放银色，带播放头竖线；进度条 + `00:05 / 00:09 · 62%` 时间码 + 阶段文案（正在启动核心服务 / 加载截图识别引擎 / 连接 AI 分析链路 / 校准工作台界面 / 工作台已就绪）。
+- **跳过与版权**：右上角胶囊「跳过 ›」（44pt 命中高度，`splash_skip`）；底部居中「本软件由然羽工作室独家授权」（盾牌图标 + 两侧金线，`splash_watermark`）。
+- **启动背景**：`Info.plist` 增加 `UILaunchScreen.UIColorName = LaunchBackground`，`YinyuAccount/Resources/Assets.xcassets/LaunchBackground.colorset` 定义 `#050506`，避免启动白闪。
+
+### 13.3 时间轴同步、跳过与生命周期
+
+- 纯逻辑 `SplashPlan`（`Core/Services/SplashPlan.swift`）：`progress`、`elapsedSeconds`、`remainingSeconds`、`reveal`（easeOutCubic）、`exitOpacity`（0.94→1 淡出）、`visibleCharacterCount / visibleText`、`hudReveal`、`stageText`、`timeCode`、`resample`、`isBarPlayed`、`audioURL`、`isRunningUnitTests`。
+- **动画驱动**：`TimelineView(.animation(minimumInterval: 1/120))` 每帧用 `AVPlayer.currentTime().seconds` 作为已播放时长（音频未就绪/未播放时回退墙钟），所有元素（圆环进度弧、波形点亮、进度条、时间码、打字机、HUD 点亮、结尾淡出）都由同一进度 `p` 推导。
+- **结束**：真机由 `.AVPlayerItemDidPlayToEndTime` 通知在音频播完时立即结束；兜底定时器在 `9.45 + 0.35` 秒触发（音频不可用或被系统打断时也能正常结束，不会卡在开屏）。
+- **跳转**：`RootView` 冷启动先展示 `SplashView`；结束后 0.35 秒淡入登录页或主界面（已登录则直接进入 Tab 主界面）。`SplashView` 在最后 6% 时长自动淡出并轻微放大，衔接转场。
+- **跳过**：点击「跳过」立即暂停并释放播放器、取消兜底定时器、停用音频会话，随后马上进入下一界面；App 退到后台（`scenePhase == .background`）同样立即结束开屏并停止音频。
+- **减弱动态效果**：不播放位移类动画，改用 0.2 秒周期刷新进度，仍按音频时长自动结束。
+- **测试钩子**：`YINYU_SPLASH_HOLD=1`（仅 `YINYU_DISABLE_PARTICLES=1` 时生效）让开屏保持到点击跳过，便于在较慢的 CI 模拟器上断言开屏元素与跳过行为；单元测试宿主通过 `XCTestConfigurationFilePath` 识别并跳过开屏。
+
+### 13.4 测试与验证（v2.3 Build 12）
+
+| 检查 | 结果 |
+|---|---|
+| Linux 逻辑回归（`scripts/linux-check/run.sh`） | **280/280 通过**（新增 18 项 SplashPlan 开屏逻辑测试） |
+| 全部 Swift 源码与测试 `swiftc -parse` | 通过 |
+| GitHub Actions · Build Unsigned IPA（run `53156750620`） | **success**（3 分 21 秒）：`YinyuAccount-unsigned.ipa` 1,979,695 字节，arm64，无签名；Info.plist `2.3 (12)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`、`UILaunchScreen = LaunchBackground`；包内含 `splash_bgm.m4a`（192,661 字节）与 `Assets.car`；SHA-256 `3706fad38db1fc669f67187403dfb14fc15156675bafacf94062a5889c11c2bd` |
+| GitHub Actions · Simulator Tests（run `53156750607`，iOS 18.5 / iPhone 16） | **success**：单元测试 **23/23**（159.926 秒，新增 `testSplashPlanSyncAndAudioAsset` 0.011 秒、`testSplashControllerAutoFinish` 9.825 秒、`testSplashControllerStopCancelsFinish` 1.020 秒）；UI 冒烟 `testLoginAndAllTabs` **620.296 秒**通过（断言开屏品牌 / 欢迎语 / 水印 / 跳过按钮并截图 `00_splash`，点击跳过后 10 秒内进入登录页，后续全流程通过） |
+| 截图复核 | `00_splash.png` 完整显示黑金开屏全部元素（详见验证记录）；共 30 张截图 |
+| 未验证 | 真机安装（全能签签名）、**真机开屏背景音乐实际播放、静音键行为与 9.45 秒音画同步手感**（模拟器/测试环境不播放声音）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用、iPhone 16 Pro 真机 120Hz 帧率、录音与播放 |
 
