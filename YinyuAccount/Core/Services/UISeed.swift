@@ -27,6 +27,7 @@ enum UISeed {
             try? db.run("DELETE FROM works WHERE source = 'uitest_seed'")
             try? db.run("DELETE FROM prediction_actuals WHERE prediction_id LIKE 'seed-pred-%'")
             try? db.run("DELETE FROM predictions WHERE id LIKE 'seed-pred-%'")
+            try? db.run("DELETE FROM copy_drafts WHERE batch_id = 'uitest_seed'")
 
             let specs: [SeedSpec] = [
                 SeedSpec(scene: "粘人小狗", emotion: "撒娇", opening: "耳边低语", hour: 20, minute: 0, duration: 30, title: "姐姐今天只许想我", topics: ["撒娇", "声控男友"], tier: "high", daysAgo: 1),
@@ -120,8 +121,9 @@ enum UISeed {
                 try SnapshotRepo(db: db).insert(snapshot)
             }
 
-            try StatsService(db: db).setAccountFollowers(18500)
-            // 仅测试环境：演示「粉丝分析 / 粉丝画像 / 粉丝兴趣」截图识别后的落库数据
+            // 仅测试环境：演示「粉丝分析 / 粉丝画像 / 粉丝兴趣」截图识别后的落库数据；
+            // 不预置 account_followers，让总览的粉丝数与净涨粉走「粉丝分析截图」补齐路径（粉丝指数 18500 / 30日净增 6）
+
             let insightStore = FanInsightStore(db: db)
             try? insightStore.saveAnalysis(FanAnalysisInsight(
                 capturedAt: Date(), screenshotId: nil, fanIndex: 18500, fanIndexChange7d: 0.0003,
@@ -141,6 +143,7 @@ enum UISeed {
                 conclusion: "近期全部粉丝关注随拍最多"))
             _ = try? KnowledgeService(db: db).rebuild()
             seedPredictions(db: db, generation: generation)
+            seedCopyDrafts(db: db, generation: generation)
             db.notifyChanged()
         } catch {
             print("UISeed failed: \(error.localizedDescription)")
@@ -225,5 +228,32 @@ enum UISeed {
             confidenceLevel: "medium", modelVersion: "v1.0", status: "pending"
         )
         try? repo.save(prediction)
+    }
+
+    /// 仅 UI 测试环境：写入 3 条 AI 参考文案草稿，用于验证文案库列表、改写与状态保存
+    private static func seedCopyDrafts(db: SQLiteDatabase, generation: Int) {
+        let repo = CopyDraftRepo(db: db)
+        let now = Date()
+        let specs: [(String, String, [String], String, String, String, String, Int)] = [
+            ("下班地铁的低音语音",
+             "下班了吗？把耳机戴上，别急着回消息。今天辛苦了，先听我说一句：你已经做得很好了。窗外的灯一闪一闪，我就在你耳边，陪你坐完这一站。评论区告诉我，你今天最想听哪一句？",
+             ["#声控男友", "#下班陪伴", "#低音"], "延续爆款 · 声控男友", "历史话题 #声控男友 平均播放最高；沿用低声陪伴结构 + 评论区互动结尾", "声控男友", "温柔", 30),
+            ("周末赖床哄睡版",
+             "姐姐，还赖在床上吗？窗帘没拉开之前，都不用起来。把被子拉好，我数三下，你就把眼睛闭上……一、二、三。睡不着就回来听我说晚安，关注我，每个周末都哄你。",
+             ["#撒娇", "#哄睡", "#周末"], "延续爆款 · 撒娇", "历史高播放作品《睡前耳边哄哄你》同场景同情绪；结尾加了关注引导", "粘人小狗", "撒娇", 40),
+            ("早安，只对你撒娇",
+             "早安呀。今天也要先想我一下再起床，好不好？刷牙的时候听我一句，早饭要好好吃。要是今天累了，晚上回来我再哄你。记得点个关注，别让我找不到你。",
+             ["#年下弟弟", "#早安", "#撒娇"], "拓展新场景 · 年下弟弟", "历史话题 #早安 使用次数较多但平均播放一般，用来测试新方向；沿用称呼开头 + 日常陪伴", "年下弟弟", "温柔", 30)
+        ]
+        for (i, spec) in specs.enumerated() {
+            let draft = CopyDraft(
+                id: "seed-copy-\(generation)-\(i)", title: spec.0, body: spec.1, topics: spec.2,
+                direction: spec.3, rationale: spec.4, scene: spec.5, emotion: spec.6, durationSec: spec.7,
+                status: "draft", source: "ai", isFavorite: false, batchId: "uitest_seed",
+                createdAt: now.addingTimeInterval(-Double(i) * 60), updatedAt: now.addingTimeInterval(-Double(i) * 60),
+                deletedAt: nil
+            )
+            try? repo.save(draft)
+        }
     }
 }

@@ -4,7 +4,7 @@ import UIKit
 struct StudioView: View {
     @EnvironmentObject private var app: AppState
 
-    @State private var mode = 0                    // 0 灵感扩展 / 1 文案工坊
+    @State private var mode = 0                    // 0 灵感扩展 / 1 直接创作 / 2 AI 文案库
     @State private var seed = ""
     @State private var constraints = ""
     @State private var directions: [InspirationOption] = []
@@ -36,7 +36,7 @@ struct StudioView: View {
             VStack(spacing: 16) {
                 segmentPicker
                 memoryBadge
-                if mode == 0 { inspirationSection } else { generatorSection }
+                if mode == 0 { inspirationSection } else if mode == 1 { generatorSection } else { CopyLibraryPanel() }
                 if let generationError = generationError {
                     Text(generationError).font(.caption).foregroundStyle(Theme.red)
                 }
@@ -68,6 +68,7 @@ struct StudioView: View {
         HStack(spacing: 8) {
             segmentButton("灵感扩展", 0)
             segmentButton("直接创作", 1)
+            segmentButton("文案库", 2)
         }
     }
 

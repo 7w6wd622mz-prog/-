@@ -46,6 +46,8 @@ final class SmokeUITests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 30), "登录后未进入主界面（TabBar 未出现）")
         sleep(2)
+        // 净涨粉与粉丝数应由「粉丝分析截图」补齐（演示种子：粉丝指数 18500、30日净增 6）
+        XCTAssertTrue(app.staticTexts["净涨粉 +6"].waitForExistence(timeout: 8), "总览净涨粉未从粉丝分析截图补齐")
         attach("02_dashboard")
 
         // 2.1 增长引擎（演示数据下验证四个分段 + 滚动后的深度内容）
@@ -143,6 +145,64 @@ final class SmokeUITests: XCTestCase {
             sleep(1)
             attach("0\(idx + 3)_tab_\(name)")
             // 体检页额外查看「粉丝画像」分段（演示种子会写入粉丝分析 / 粉丝画像 / 粉丝兴趣数据）
+            if name == "文案" {
+                let libraryTab = app.buttons["文案库"].firstMatch
+                if libraryTab.waitForExistence(timeout: 8) {
+                    libraryTab.tap()
+                    let generateBtn = app.descendants(matching: .any).matching(identifier: "copy_generate").firstMatch
+                    if !generateBtn.waitForExistence(timeout: 8) {
+                        var tries = 0
+                        while !generateBtn.exists && tries < 4 {
+                            app.swipeDown()
+                            sleep(1)
+                            tries += 1
+                        }
+                    }
+                    XCTAssertTrue(generateBtn.exists, "文案库缺少 AI 生成按钮")
+                    sleep(1)
+                    attach("05_tab_文案_1_library")
+                    var editBtn = app.buttons.matching(identifier: "copy_draft_edit").firstMatch
+                    var tries = 0
+                    while !editBtn.isHittable && tries < 8 {
+                        app.swipeUp()
+                        sleep(1)
+                        tries += 1
+                    }
+                    XCTAssertTrue(editBtn.exists, "文案库缺少可改写的参考文案")
+                    attach("05_tab_文案_2_drafts")
+                    editBtn.tap()
+                    XCTAssertTrue(app.navigationBars["改写参考文案"].waitForExistence(timeout: 8), "未进入改写参考文案页")
+                    sleep(1)
+                    attach("05_tab_文案_3_edit")
+                    let readyBtn = app.buttons["可用"].firstMatch
+                    XCTAssertTrue(readyBtn.waitForExistence(timeout: 5), "改写页缺少可用状态")
+                    if !readyBtn.isHittable {
+                        app.swipeUp()
+                        sleep(1)
+                    }
+                    readyBtn.tap()
+                    let saveBtn = app.buttons["copy_draft_save"].firstMatch
+                    var saveTries = 0
+                    while !saveBtn.isHittable && saveTries < 5 {
+                        app.swipeUp()
+                        sleep(1)
+                        saveTries += 1
+                    }
+                    saveBtn.tap()
+                    XCTAssertTrue(app.navigationBars["文案工坊"].waitForExistence(timeout: 8), "保存改写后未返回文案工坊")
+                    let readyLabel = app.staticTexts["可用"].firstMatch
+                    var statusTries = 0
+                    while !readyLabel.isHittable && statusTries < 6 {
+                        app.swipeUp()
+                        sleep(1)
+                        statusTries += 1
+                    }
+                    XCTAssertTrue(readyLabel.exists, "改写保存后状态未变为可用")
+                    attach("05_tab_文案_4_edited")
+                } else {
+                    XCTFail("文案页缺少「文案库」分段")
+                }
+            }
             if name == "体检" {
                 let personaBtn = app.buttons["粉丝画像"].firstMatch
                 if personaBtn.waitForExistence(timeout: 8) {

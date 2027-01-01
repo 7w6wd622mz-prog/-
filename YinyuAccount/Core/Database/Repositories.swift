@@ -841,3 +841,70 @@ struct LogRepo {
         db.notifyChanged()
     }
 }
+
+// MARK: - AI 文案库（参考文案草稿）
+
+struct CopyDraftRepo {
+    let db: SQLiteDatabase
+
+    func fetchAll(includeDeleted: Bool = false) throws -> [CopyDraft] {
+        let sql = includeDeleted
+            ? "SELECT * FROM copy_drafts ORDER BY updated_at DESC"
+            : "SELECT * FROM copy_drafts WHERE deleted_at IS NULL ORDER BY updated_at DESC"
+        return try db.query(sql).map(CopyDraftRepo.map)
+    }
+
+    func fetch(id: String) throws -> CopyDraft? {
+        try db.query("SELECT * FROM copy_drafts WHERE id = ?", [id]).first.map(CopyDraftRepo.map)
+    }
+
+    func save(_ d: CopyDraft) throws {
+        try db.run("""
+        INSERT OR REPLACE INTO copy_drafts
+        (id, title, body, topics_json, direction, rationale, scene, emotion, duration_sec,
+         status, source, is_favorite, batch_id, created_at, updated_at, deleted_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, [
+            d.id, d.title, d.body, JSONCoding.encode(d.topics), d.direction, d.rationale,
+            d.scene, d.emotion, d.durationSec, d.status, d.source, d.isFavorite ? 1 : 0,
+            d.batchId, d.createdAt, d.updatedAt, d.deletedAt
+        ])
+        db.notifyChanged()
+    }
+
+    func setFavorite(id: String, value: Bool) throws {
+        try db.run("UPDATE copy_drafts SET is_favorite = ?, updated_at = ? WHERE id = ?", [value ? 1 : 0, Date(), id])
+        db.notifyChanged()
+    }
+
+    func softDelete(id: String) throws {
+        try db.run("UPDATE copy_drafts SET deleted_at = ?, updated_at = ? WHERE id = ?", [Date(), Date(), id])
+        db.notifyChanged()
+    }
+
+    func hardDelete(id: String) throws {
+        try db.run("DELETE FROM copy_drafts WHERE id = ?", [id])
+        db.notifyChanged()
+    }
+
+    static func map(_ r: DBRow) -> CopyDraft {
+        CopyDraft(
+            id: r.string("id") ?? "",
+            title: r.string("title") ?? "",
+            body: r.string("body") ?? "",
+            topics: r.stringArray("topics_json"),
+            direction: r.string("direction") ?? "",
+            rationale: r.string("rationale") ?? "",
+            scene: r.string("scene") ?? "",
+            emotion: r.string("emotion") ?? "",
+            durationSec: r.int("duration_sec") ?? 30,
+            status: r.string("status") ?? "draft",
+            source: r.string("source") ?? "ai",
+            isFavorite: r.bool("is_favorite"),
+            batchId: r.string("batch_id"),
+            createdAt: r.date("created_at") ?? Date(),
+            updatedAt: r.date("updated_at") ?? Date(),
+            deletedAt: r.date("deleted_at")
+        )
+    }
+}

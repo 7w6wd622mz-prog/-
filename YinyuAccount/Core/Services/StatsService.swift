@@ -27,6 +27,10 @@ struct AccountStats {
     var avgEngageRate: Double?
     var missingFields: [String]
     var periodDays: Int?
+    /// 净涨粉口径来源，如「粉丝分析截图 · 近30日净增」「作品快照累计」；nil 表示待录入
+    var netFollowersSource: String? = nil
+    /// 粉丝数口径来源，如「粉丝分析截图」
+    var followersSource: String? = nil
 }
 
 struct TopicStat: Identifiable {
@@ -95,9 +99,40 @@ struct StatsService {
         let totalComments = snaps.compactMap { $0.comments }.reduce(0, +)
         let totalShares = snaps.compactMap { $0.shares }.reduce(0, +)
         let totalCollects = snaps.compactMap { $0.collects }.reduce(0, +)
-        let netFollowers = snaps.compactMap { $0.netFollowers }.reduce(0, +)
+        let snapshotNet = snaps.compactMap { $0.netFollowers }.reduce(0, +)
         let avgCompletion = StatsService.mean(snaps.compactMap { $0.completionRate })
         let avgEngage = StatsService.mean(snaps.compactMap { $0.engageRate })
+
+        // 净涨粉与粉丝数：账号级数据优先用「粉丝分析」截图（粉丝指数 + 30日/7日净增粉丝），
+        // 截图没有识别到这些字段时，才退回作品快照累计或已保存的账号粉丝数。
+        let fan = FanInsightStore(db: db).latestAnalysis()
+        var netFollowers = snapshotNet
+        var netSource: String? = snapshotNet != 0 ? "作品快照累计" : nil
+        if let fan = fan {
+            if periodDays == 7, let v = fan.netGain7d {
+                netFollowers = v
+                netSource = "粉丝分析截图 · 近7日净增"
+            } else if let v = fan.netGain30d {
+                netFollowers = v
+                netSource = "粉丝分析截图 · 近30日净增"
+            } else if let v = fan.netGain7d {
+                netFollowers = v
+                netSource = "粉丝分析截图 · 近7日净增"
+            }
+        }
+        let savedFollowers = try? accountFollowers()
+        let followers: Int?
+        let followersSource: String?
+        if let saved = savedFollowers {
+            followers = saved
+            followersSource = "已保存"
+        } else if let idx = fan?.fanIndex {
+            followers = idx
+            followersSource = "粉丝分析截图"
+        } else {
+            followers = nil
+            followersSource = nil
+        }
 
         var missing: [String] = []
         if totalPlays == 0 { missing.append("播放量") }
@@ -106,7 +141,7 @@ struct StatsService {
         if totalShares == 0 { missing.append("分享数") }
         if totalCollects == 0 { missing.append("收藏数") }
         if avgCompletion == nil { missing.append("完播率") }
-        if netFollowers == 0 { missing.append("涨粉/脱粉") }
+        if netSource == nil { missing.append("涨粉/脱粉") }
 
         return AccountStats(
             workCount: items.count,
@@ -116,11 +151,13 @@ struct StatsService {
             totalShares: totalShares,
             totalCollects: totalCollects,
             netFollowers: netFollowers,
-            followers: try? accountFollowers(),
+            followers: followers,
             avgCompletionRate: avgCompletion,
             avgEngageRate: avgEngage,
             missingFields: missing,
-            periodDays: periodDays
+            periodDays: periodDays,
+            netFollowersSource: netSource,
+            followersSource: followersSource
         )
     }
 

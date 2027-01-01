@@ -158,7 +158,7 @@ struct MeView: View {
                 Text("关于")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("音羽陪跑账号分析 v1.4 · 仅供内部使用\n主题：曜石黑 × 香槟金（黑色与银白为主，金色只做点睛）\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣（配置 DeepSeek 后再补充结构化，只发文字不发原图）\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n作品预测：标题 + 完整文案 + 话题 + 场景/情绪 + 时长综合预测；预测记录可直接「填写回填」实际数据并自动校准\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪 / 高低作品对比（自动挑选最高与最低分作品对比原因）\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
+                Text("音羽陪跑账号分析 v2.0 · 仅供内部使用\n主题：曜石黑 × 香槟金（黑色与银白为主，金色只做点睛）\n流畅度：开启 ProMotion 120Hz（CADisableMinimumFrameDurationOnPhone），背景光斑改为原生帧率渲染\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣；总览净涨粉与粉丝数自动取「粉丝分析截图」的 30 日/7 日净增与粉丝指数\nAI 文案库：根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转为脚本\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n作品预测：标题 + 完整文案 + 话题 + 场景/情绪 + 时长综合预测；预测记录可直接「填写回填」实际数据并自动校准\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪 / 高低作品对比（自动挑选最高与最低分作品对比原因）\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
                     .font(.caption2)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

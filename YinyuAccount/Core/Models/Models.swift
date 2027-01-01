@@ -58,6 +58,7 @@ enum Purpose: String, Codable {
     case memoryExtract
     case growth
     case compare
+    case copyLibrary
 }
 
 // MARK: - 作品与指标
@@ -421,6 +422,35 @@ struct ScriptVersion: Identifiable, Codable {
     var changeSummary: String
     var aiRequestId: String?
     var createdAt: Date
+}
+
+// MARK: - AI 文案库（参考文案草稿，可自行改写）
+
+struct CopyDraft: Identifiable, Codable, Hashable {
+    var id: String
+    var title: String
+    var body: String
+    var topics: [String]
+    var direction: String       // 内容创作方向
+    var rationale: String       // 参考依据（引用历史作品 / 话题 / 粉丝画像）
+    var scene: String
+    var emotion: String
+    var durationSec: Int
+    var status: String          // draft | ready | used
+    var source: String          // ai | manual
+    var isFavorite: Bool
+    var batchId: String?
+    var createdAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    var statusLabel: String {
+        switch status {
+        case "ready": return "可用"
+        case "used": return "已用"
+        default: return "草稿"
+        }
+    }
 }
 
 // MARK: - 账号知识库

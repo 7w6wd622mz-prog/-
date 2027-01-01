@@ -1,7 +1,7 @@
 import Foundation
 
 enum Migrations {
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     static func migrate(_ db: SQLiteDatabase) throws {
         if db.userVersion < 1 {
@@ -16,7 +16,36 @@ enum Migrations {
             try db.exec(SchemaV3.sql)
             db.userVersion = 3
         }
+        if db.userVersion < 4 {
+            try db.exec(SchemaV4.sql)
+            db.userVersion = 4
+        }
     }
+}
+
+/// v4：只新增 AI 参考文案库表，不改动任何已有表与数据（更新保留历史记录）
+enum SchemaV4 {
+    static let sql = """
+    CREATE TABLE IF NOT EXISTS copy_drafts (
+      id            TEXT PRIMARY KEY,
+      title         TEXT NOT NULL,
+      body          TEXT NOT NULL,
+      topics_json   TEXT DEFAULT '[]',
+      direction     TEXT,
+      rationale     TEXT,
+      scene         TEXT,
+      emotion       TEXT,
+      duration_sec  INTEGER,
+      status        TEXT NOT NULL DEFAULT 'draft',
+      source        TEXT NOT NULL DEFAULT 'ai',
+      is_favorite   INTEGER NOT NULL DEFAULT 0,
+      batch_id      TEXT,
+      created_at    INTEGER NOT NULL,
+      updated_at    INTEGER NOT NULL,
+      deleted_at    INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_copy_drafts_time ON copy_drafts(updated_at DESC);
+    """
 }
 
 /// v3：只新增高/低质量作品对比报告表，不改动任何已有表与数据（更新保留历史记录）

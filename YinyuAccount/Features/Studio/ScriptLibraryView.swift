@@ -42,8 +42,8 @@ struct ScriptLibraryView: View {
                 if filtered.isEmpty {
                     EmptyStateView(
                         icon: "books.vertical",
-                        title: scripts.isEmpty ? "文案库还是空的" : "没有匹配的文案",
-                        message: scripts.isEmpty ? "在「文案」页生成原创文案，或点击右上角手动录入一条。" : "换个关键词试试"
+                        title: scripts.isEmpty ? "脚本库还是空的" : "没有匹配的脚本",
+                        message: scripts.isEmpty ? "在「文案」页生成原创文案，或把参考文案「转脚本」，也可以点击右上角手动录入一条。" : "换个关键词试试"
                     )
                     .padding(.top, 30)
                 } else {
@@ -81,7 +81,7 @@ struct ScriptLibraryView: View {
             .padding(.bottom, 30)
         }
         .screenBackground()
-        .navigationTitle("文案库")
+        .navigationTitle("脚本库")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -221,7 +221,7 @@ struct ScriptEditorView: View {
                     Button {
                         save()
                     } label: {
-                        Text(scriptId == nil ? "保存到文案库" : "保存修改")
+                        Text(scriptId == nil ? "保存到脚本库" : "保存修改")
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 }

@@ -32,7 +32,7 @@ enum Theme {
     static let silverDim = Color(red: 0.55, green: 0.57, blue: 0.60)      // #8C9199
 
     // 卡片：中性炭黑 + 细白边
-    static let card = Color(red: 0.078, green: 0.078, blue: 0.082).opacity(0.78)
+    static let card = Color(red: 0.078, green: 0.078, blue: 0.082).opacity(0.90)
     static let cardStroke = Color.white.opacity(0.08)
 
     // 兼容旧调用名：主强调色统一指向香槟金（页面不再出现紫色）
@@ -141,36 +141,45 @@ struct StaticAurora: View {
     }
 }
 
-/// 缓慢漂移的极光：冷银白雾 + 一缕暗金
+/// 缓慢漂移的极光：冷银白雾 + 一缕暗金。
+/// 用径向渐变 + 位移动画替代 Canvas 逐帧重绘与 blur 滤镜，由渲染服务器按屏幕原生刷新率（ProMotion 120Hz）合成。
 struct AuroraField: View {
+    @State private var drift = false
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
-            Canvas { context, size in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let blobs: [(Color, CGFloat, CGFloat, CGFloat, Double, Double)] = [
-                    (Color.white, 0.82, 0.07, 270, 0.11, 0.085),
-                    (Theme.silver, 0.10, 0.28, 250, 0.09, 0.065),
-                    (Theme.gold, 0.87, 0.72, 240, 0.10, 0.10),
-                    (Theme.silver, 0.14, 0.93, 270, 0.08, 0.055),
-                    (Theme.goldDeep, 0.50, 0.48, 200, 0.07, 0.045)
-                ]
-                context.addFilter(.blur(radius: 62))
-                for (i, b) in blobs.enumerated() {
-                    let phase = Double(i) * 1.7
-                    let cx = size.width * b.1 + CGFloat(sin(t * b.4 + phase)) * 56
-                    let cy = size.height * b.2 + CGFloat(cos(t * b.4 * 0.8 + phase * 1.3)) * 68
-                    let radius = b.3
-                    let rect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
-                    context.fill(
-                        Path(ellipseIn: rect),
-                        with: .radialGradient(
-                            Gradient(colors: [b.0.opacity(b.5), b.0.opacity(0.0)]),
-                            center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: radius
-                        )
-                    )
-                }
+        GeometryReader { geo in
+            ZStack {
+                blob(Color.white.opacity(0.11), size: 300)
+                    .position(x: geo.size.width * 0.82, y: geo.size.height * 0.07)
+                    .offset(x: drift ? 18 : -18, y: drift ? -14 : 16)
+                blob(Theme.silver.opacity(0.08), size: 280)
+                    .position(x: geo.size.width * 0.10, y: geo.size.height * 0.28)
+                    .offset(x: drift ? -16 : 14, y: drift ? 16 : -12)
+                blob(Theme.gold.opacity(0.085), size: 280)
+                    .position(x: geo.size.width * 0.87, y: geo.size.height * 0.72)
+                    .offset(x: drift ? -18 : 16, y: drift ? -18 : 14)
+                blob(Theme.silver.opacity(0.07), size: 300)
+                    .position(x: geo.size.width * 0.14, y: geo.size.height * 0.93)
+                    .offset(x: drift ? 16 : -14, y: drift ? -14 : 14)
+                blob(Theme.goldDeep.opacity(0.07), size: 230)
+                    .position(x: geo.size.width * 0.50, y: geo.size.height * 0.48)
+                    .offset(x: drift ? 12 : -12, y: drift ? -10 : 10)
+            }
+            .animation(
+                Theme.motionEnabled ? .easeInOut(duration: 16).repeatForever(autoreverses: true) : nil,
+                value: drift
+            )
+            .onAppear {
+                if Theme.motionEnabled { drift = true }
             }
         }
+        .ignoresSafeArea()
+    }
+
+    private func blob(_ color: Color, size: CGFloat) -> some View {
+        RadialGradient(colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: size * 0.5)
+            .frame(width: size, height: size)
+            .drawingGroup()
     }
 }
 
@@ -182,8 +191,8 @@ struct ParticleField: View {
     var body: some View {
         Group {
             if animate && Theme.motionEnabled {
-                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
-                    Canvas { context, size in
+                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { timeline in
+                    Canvas(rendersAsynchronously: true) { context, size in
                         draw(context: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }
                 }
@@ -244,8 +253,6 @@ struct GlassCard<Content: View>: View {
             .background(
                 ZStack {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(Theme.card)
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(
@@ -262,15 +269,13 @@ struct GlassCard<Content: View>: View {
             )
             .overlay(alignment: .topLeading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.24))
+                    .fill(Color.white.opacity(0.22))
                     .frame(width: 40, height: 1.2)
-                    .blur(radius: 0.4)
                     .padding(.leading, 24)
                     .padding(.top, 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: glow.opacity(0.055), radius: 14, x: 0, y: 8)
-            .shadow(color: Color.black.opacity(0.42), radius: 12, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.42), radius: 10, x: 0, y: 5)
     }
 }
 
@@ -309,9 +314,16 @@ struct GlowOrb: View {
 
     var body: some View {
         Circle()
-            .fill(color.opacity(opacity))
+            .fill(
+                RadialGradient(
+                    colors: [color.opacity(opacity), color.opacity(opacity * 0.45), color.opacity(0)],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: size * 0.5
+                )
+            )
             .frame(width: size, height: size)
-            .blur(radius: size * 0.36)
+            .allowsHitTesting(false)
     }
 }
 

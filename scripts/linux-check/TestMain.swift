@@ -162,8 +162,8 @@ struct TestMain {
             let db = try SQLiteDatabase(path: path)
             try Migrations.migrate(db)
             let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table'")
-            check(tables.count >= 21, "迁移建表", "tables=\(tables.count)")
-            check(db.userVersion == 3, "迁移版本", "version=\(db.userVersion)")
+            check(tables.count >= 22, "迁移建表", "tables=\(tables.count)")
+            check(db.userVersion == 4, "迁移版本", "version=\(db.userVersion)")
 
             let workRepo = WorkRepo(db: db)
             let snapRepo = SnapshotRepo(db: db)
@@ -544,6 +544,18 @@ struct TestMain {
             check(fa?.fanIndex == 11751 && fa?.active30d == 267 && fa?.netGain30d == 6 && fa?.unfollow30d == 191 && fa?.revisit30d == 169, "导入：粉丝分析落库", "idx=\(fa?.fanIndex ?? -1) active=\(fa?.active30d ?? -1) net=\(fa?.netGain30d ?? -1)")
             check(fa?.sourceTop == "视频推荐" && abs((fa?.sourceTopShare ?? 0) - 0.767) < 0.0001, "导入：关注来源落库", "src=\(fa?.sourceTop ?? "nil") share=\(fa?.sourceTopShare ?? -1)")
             check(try StatsService(db: sdb).accountFollowers() == 11751, "导入：粉丝数写入账号", "followers=\(try StatsService(db: sdb).accountFollowers() ?? -1)")
+            let sStats30 = try StatsService(db: sdb).stats(periodDays: 30)
+            check(sStats30.netFollowers == 6 && sStats30.netFollowersSource?.contains("粉丝分析截图") == true, "总览：净涨粉取粉丝分析截图近30日净增", "net=\(sStats30.netFollowers) src=\(sStats30.netFollowersSource ?? "nil")")
+            let sStats7 = try StatsService(db: sdb).stats(periodDays: 7)
+            check(sStats7.netFollowers == 4, "总览：近7天净涨粉取7日净增", "net=\(sStats7.netFollowers) src=\(sStats7.netFollowersSource ?? "nil")")
+            check(!sStats30.missingFields.contains("涨粉/脱粉"), "总览：补齐后不再提示涨粉待录入", "missing=\(sStats30.missingFields)")
+            try StatsService(db: sdb).setAccountFollowers(nil)
+            let sStatsNoSaved = try StatsService(db: sdb).stats(periodDays: 30)
+            check(sStatsNoSaved.followers == 11751 && sStatsNoSaved.followersSource == "粉丝分析截图", "总览：粉丝数取粉丝分析截图粉丝指数", "followers=\(sStatsNoSaved.followers ?? -1) src=\(sStatsNoSaved.followersSource ?? "nil")")
+            // 没有粉丝分析截图且作品快照没有涨粉字段时，才明确显示待录入
+            _ = try? sdb.run("DELETE FROM app_settings WHERE key = 'fan_analysis_json'")
+            let sStatsMissing = try StatsService(db: sdb).stats(periodDays: 30)
+            check(sStatsMissing.netFollowers == 0 && sStatsMissing.netFollowersSource == nil && sStatsMissing.missingFields.contains("涨粉/脱粉"), "总览：无截图净增时仍如实标注待录入", "net=\(sStatsMissing.netFollowers) src=\(sStatsMissing.netFollowersSource ?? "nil")")
             let fpRec = try screenshotRow(sdb, type: "fan_portrait", result: fp)
             _ = try ScreenshotImporter.apply(db: sdb, screenshot: fpRec, screenType: "fan_portrait",
                                             fields: try ScreenshotRepo(db: sdb).fields(screenshotId: fpRec.id), values: [:])
@@ -714,6 +726,58 @@ struct TestMain {
             } catch {
                 check(true, "对比：空库拒算", "\(error.localizedDescription)")
             }
+
+            // MARK: AI 文案库（v2.0）
+            let cls = CopyLibraryService(db: db)
+            let insight = try cls.buildInsight()
+            check(insight.workCount == 12 && insight.topTopics.contains(where: { $0.topic == "晚安" }), "文案库：历史依据读取（作品+话题）", "works=\(insight.workCount) topics=\(insight.topTopics.map { $0.topic })")
+            check(insight.promptBlock.contains("作品11") && insight.promptBlock.contains("#晚安") && insight.promptBlock.contains("历史作品"), "文案库：提示词摘要含历史作品与话题", "len=\(insight.promptBlock.count)")
+            let aiItems = [
+                CopyLibraryAIItem(title: "参考一", body: "正文一", topics: ["撒娇", "#晚安", "撒娇"], direction: "延续爆款", rationale: "引用作品11", scene: "粘人小狗", emotion: "撒娇", durationSec: 300),
+                CopyLibraryAIItem(title: "  ", body: "空标题应跳过", topics: nil, direction: nil, rationale: nil, scene: nil, emotion: nil, durationSec: nil),
+                CopyLibraryAIItem(title: "参考二", body: "正文二", topics: nil, direction: nil, rationale: nil, scene: nil, emotion: nil, durationSec: nil)
+            ]
+            let made = CopyLibraryService.makeDrafts(items: aiItems, count: 5, batchId: "batch-test")
+            check(made.count == 2, "文案库：跳过空标题条目", "count=\(made.count)")
+            check(made.first?.topics == ["#撒娇", "#晚安"] && made.first?.durationSec == 180, "文案库：话题补#去重与时长上限", "topics=\(made.first?.topics ?? []) dur=\(made.first?.durationSec ?? -1)")
+            check(made.last?.direction == "参考方向" && made.last?.durationSec == 30, "文案库：缺省方向与时长", "dir=\(made.last?.direction ?? "nil") dur=\(made.last?.durationSec ?? -1)")
+            let draftRepo = CopyDraftRepo(db: db)
+            for d in made { try draftRepo.save(d) }
+            let firstDraftId = made[0].id
+            let edited = try cls.updateDraft(id: firstDraftId, title: "  改写后的标题 ", body: " 改写正文 ", topicsText: "妈妈 晚安", direction: "", status: "ready")
+            check(edited.title == "改写后的标题" && edited.topics == ["#妈妈", "#晚安"] && edited.status == "ready" && edited.direction == "参考方向", "文案库：自行改写并保存", "title=\(edited.title) topics=\(edited.topics) status=\(edited.status)")
+            var emptyRejected = false
+            do {
+                _ = try cls.updateDraft(id: firstDraftId, title: "  ", body: "正文", topicsText: "", direction: "", status: "draft")
+            } catch { emptyRejected = true }
+            check(emptyRejected, "文案库：空标题被拒绝")
+            check(try cls.allDrafts().count == 2, "文案库：列表读取", "count=\(try cls.allDrafts().count)")
+            let converted = try cls.convertToScript(draftId: firstDraftId)
+            check(converted.title == "改写后的标题" && converted.source == "copy_library" && converted.topics == ["#妈妈", "#晚安"], "文案库：转为脚本", "title=\(converted.title) source=\(converted.source)")
+            check(try cls.allDrafts().first(where: { $0.id == firstDraftId })?.status == "used", "文案库：转脚本后标记已用")
+            try cls.setFavorite(id: firstDraftId, value: true)
+            check(try cls.allDrafts().first(where: { $0.id == firstDraftId })?.isFavorite == true, "文案库：收藏")
+            try cls.delete(id: firstDraftId)
+            check(try cls.allDrafts().contains(where: { $0.id == firstDraftId }) == false, "文案库：删除后不再显示")
+            let aiLibJSON = "{\"items\":[{\"title\":\"T\",\"content\":\"正文字段\",\"topics\":\"撒娇 晚安\",\"duration_sec\":\"45\"},\"bad\",{\"title\":\"T2\",\"body\":\"B2\"}]}"
+            let decodedLib = try JSONDecoder().decode(CopyLibraryAIResult.self, from: Data(aiLibJSON.utf8))
+            check(decodedLib.items?.count == 2 && decodedLib.items?.first?.body == "正文字段" && decodedLib.items?.first?.durationSec == 45 && decodedLib.items?.first?.topics?.count == 2, "文案库：AI结果宽松解码", "items=\(decodedLib.items?.count ?? -1) body=\(decodedLib.items?.first?.body ?? "nil")")
+            do {
+                _ = try await cls.generateDrafts(count: 3, focus: "", extra: "", ai: AIService(db: db, settings: .default))
+                check(false, "文案库：未配置AI不生成", "不应成功")
+            } catch {
+                check(true, "文案库：未配置AI不生成", "\(error.localizedDescription)")
+            }
+            check(try cls.allDrafts().count == 1, "文案库：未配置AI不落库", "count=\(try cls.allDrafts().count)")
+            let emptyCopyDBPath = "/tmp/yinyu-linux-check-copy-empty.sqlite"
+            try? FileManager.default.removeItem(atPath: emptyCopyDBPath)
+            let emptyCopyDB = try SQLiteDatabase(path: emptyCopyDBPath)
+            try Migrations.migrate(emptyCopyDB)
+            var noHistoryRejected = false
+            do {
+                _ = try CopyLibraryService(db: emptyCopyDB).buildInsight()
+            } catch { noHistoryRejected = true }
+            check(noHistoryRejected, "文案库：无历史作品时拒生成")
 
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"

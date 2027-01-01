@@ -537,6 +537,34 @@ enum PromptTemplates {
         """
     }
 
+    // MARK: AI 文案库（基于历史作品/话题/方向批量生成参考文案）
+
+    static let copyLibrarySystem = """
+    你是「然羽的声音」的文案策划。用户会给你这个账号的历史作品、历史话题、内容创作方向与粉丝偏好摘要。请基于这些历史数据，直接写出若干条全新的参考文案（是完整可改写的文案，不是方向建议或标题清单）。
+    输出 JSON：
+    {"items":[{"title":"标题","body":"完整口播文案","topics":["#话题1","#话题2"],"direction":"内容创作方向","rationale":"参考依据","scene":"场景","emotion":"情绪","duration_sec":30}]}
+    要求：
+    1. 每条文案必须完整可读：开头有钩子，中段有情绪或画面，结尾有互动或关注引导；按 duration_sec 控制长度（约每秒 4 个字）。
+    2. 至少一半文案延续历史高表现作品的场景/情绪/话题，其余用于拓展新方向；不要照抄历史标题，也不要与历史作品标题重复。
+    3. rationale 必须引用给出的历史作品标题、历史话题或粉丝画像中的具体项；若历史样本不足，明确写「历史样本不足，属通用参考」。
+    4. topics 给 2~4 个，结合历史话题与新话题，统一带 # 前缀。
+    5. direction 写清这条文案属于哪个内容创作方向（如「延续爆款·撒娇」「拓展新场景」「强化涨粉结尾」「粉丝兴趣定制」）。
+    6. 只输出 JSON，不要额外解释；条数不超过用户要求的 count。
+    7. \(contentBoundary)
+    """
+
+    static func copyLibraryUser(insight: String, count: Int, focus: String, extra: String) -> String {
+        """
+        \(insight)
+
+        生成条数：\(count) 条
+        侧重方向：\(focus.isEmpty ? "综合（延续爆款 + 拓展新方向）" : focus)
+        补充要求：\(extra.isEmpty ? "无" : extra)
+
+        请基于以上历史数据，输出参考文案 JSON。
+        """
+    }
+
     // MARK: 改写
 
     static let rewriteSystem = """
@@ -564,5 +592,75 @@ enum PromptTemplates {
 extension KnowledgeItem {
     var categoryLabel: String {
         KnowledgeCategory(rawValue: category)?.label ?? category
+    }
+}
+
+// MARK: - AI 文案库 DTO（宽松解码：字段缺失/别名字段/坏条目都能跳过）
+
+private struct CopyLibrarySkipValue: Decodable {
+    init(from decoder: Decoder) throws {}
+}
+
+struct CopyLibraryAIItem: Decodable {
+    var title: String?
+    var body: String?
+    var topics: [String]?
+    var direction: String?
+    var rationale: String?
+    var scene: String?
+    var emotion: String?
+    var durationSec: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case title, body, topics, direction, rationale, scene, emotion
+        case content, copy, text
+        case durationSec = "durationSec"
+        case durationSnake = "duration_sec"
+        case duration = "duration"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.flexString(.title)
+        // AI 偶尔用 content / copy / text 作为正文字段，统一归并到 body
+        body = c.flexString(.body) ?? c.flexString(.content) ?? c.flexString(.copy) ?? c.flexString(.text)
+        topics = c.flexStringArray(.topics)
+        direction = c.flexString(.direction)
+        rationale = c.flexString(.rationale)
+        scene = c.flexString(.scene)
+        emotion = c.flexString(.emotion)
+        durationSec = c.flexInt(.durationSec) ?? c.flexInt(.durationSnake) ?? c.flexInt(.duration)
+    }
+
+    init(title: String?, body: String?, topics: [String]?, direction: String?, rationale: String?,
+         scene: String?, emotion: String?, durationSec: Int?) {
+        self.title = title; self.body = body; self.topics = topics; self.direction = direction
+        self.rationale = rationale; self.scene = scene; self.emotion = emotion; self.durationSec = durationSec
+    }
+}
+
+struct CopyLibraryAIResult: Decodable {
+    var items: [CopyLibraryAIItem]?
+
+    enum CodingKeys: String, CodingKey { case items }
+
+    init(items: [CopyLibraryAIItem]?) {
+        self.items = items
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var list: [CopyLibraryAIItem] = []
+        if var arr = try? c.nestedUnkeyedContainer(forKey: .items) {
+            while !arr.isAtEnd {
+                if let item = try? arr.decode(CopyLibraryAIItem.self) {
+                    list.append(item)
+                } else {
+                    _ = try? arr.decode(CopyLibrarySkipValue.self)
+                    if arr.isAtEnd { break }
+                }
+            }
+        }
+        items = list
     }
 }

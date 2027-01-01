@@ -163,7 +163,7 @@ struct DashboardView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(stats.followers == nil ? "净涨粉（作品快照累计）" : "当前粉丝数")
+                        Text(stats.followers == nil ? "净涨粉" : "当前粉丝数")
                             .font(.caption2)
                             .foregroundStyle(Theme.textSecondary)
                         if let followers = stats.followers {
@@ -176,11 +176,20 @@ struct DashboardView: View {
                                     .padding(.vertical, 4)
                                     .background(Capsule().fill((stats.netFollowers >= 0 ? Theme.green : Theme.amber).opacity(0.14)))
                             }
-                        } else if stats.netFollowers != 0 {
+                        } else if stats.netFollowers != 0 || stats.netFollowersSource != nil {
                             RollingNumber(value: Double(stats.netFollowers), prefix: stats.netFollowers > 0 ? "+" : "", decimals: 0, size: 34, weight: .bold, color: Theme.textPrimary)
                         } else {
                             Text("待录入")
                                 .font(.system(size: 30, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        if let source = stats.netFollowersSource {
+                            Text("净涨粉来源：\(source)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Theme.textTertiary)
+                        } else if stats.followers == nil {
+                            Text("导入粉丝分析截图后自动补齐")
+                                .font(.system(size: 10))
                                 .foregroundStyle(Theme.textTertiary)
                         }
                     }
@@ -284,15 +293,33 @@ struct DashboardView: View {
     // MARK: - 指标网格
 
     private func tileData(_ stats: AccountStats) -> [(title: String, value: String, hint: String?, icon: String, accent: Color)] {
-        [
+        let followersValue: String = stats.followers.map { formatNumber($0) } ?? "待录入"
+        let followersHint: String?
+        if stats.followers == nil {
+            followersHint = "点击下方录入"
+        } else if stats.followersSource == "粉丝分析截图" {
+            followersHint = "来自粉丝分析截图"
+        } else {
+            followersHint = nil
+        }
+        let hasNet: Bool = stats.netFollowers != 0 || stats.netFollowersSource != nil
+        let netValue: String
+        if !hasNet {
+            netValue = "待录入"
+        } else if stats.netFollowers > 0 {
+            netValue = "+\(stats.netFollowers)"
+        } else {
+            netValue = "\(stats.netFollowers)"
+        }
+        return [
             ("作品总数", "\(stats.workCount)", periodLabel, "square.stack.3d.up.fill", Theme.purpleLight),
             ("总播放", formatNumber(stats.totalPlays), nil, "play.circle.fill", Theme.sky),
             ("总点赞", formatNumber(stats.totalLikes), nil, "heart.fill", Theme.pink),
             ("总评论", formatNumber(stats.totalComments), nil, "bubble.left.and.bubble.right.fill", Theme.mint),
             ("总分享", formatNumber(stats.totalShares), nil, "arrowshape.turn.up.right.fill", Theme.gold),
             ("总收藏", formatNumber(stats.totalCollects), nil, "star.fill", Theme.amber),
-            ("粉丝数", stats.followers.map { formatNumber($0) } ?? "待录入", stats.followers == nil ? "点击下方录入" : nil, "person.2.fill", Theme.purpleLight),
-            ("净涨粉", stats.netFollowers == 0 ? "待录入" : (stats.netFollowers > 0 ? "+\(stats.netFollowers)" : "\(stats.netFollowers)"), nil, "person.badge.plus", Theme.green),
+            ("粉丝数", followersValue, followersHint, "person.2.fill", Theme.purpleLight),
+            ("净涨粉", netValue, stats.netFollowersSource, "person.badge.plus", Theme.green),
             ("平均完播率", formatPercent(stats.avgCompletionRate), nil, "timer", Theme.gold),
             ("平均互动率", formatPercent(stats.avgEngageRate), nil, "waveform", Theme.pink)
         ]

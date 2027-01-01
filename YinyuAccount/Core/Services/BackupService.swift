@@ -35,6 +35,7 @@ struct BackupService {
         let growthReports = try db.query("SELECT * FROM growth_reports ORDER BY created_at DESC")
         let comparisons = try db.query("SELECT * FROM work_comparisons ORDER BY created_at DESC")
         let fanInsights = try db.query("SELECT * FROM app_settings WHERE key IN ('fan_analysis_json','fan_portrait_json','fan_interest_json')")
+        let copyDrafts = try db.query("SELECT * FROM copy_drafts WHERE deleted_at IS NULL ORDER BY updated_at DESC")
 
         let payload: [String: Any] = [
             "exported_at": ISO8601DateFormatter().string(from: Date()),
@@ -45,7 +46,8 @@ struct BackupService {
             "predictions": predictions.map { $0.cols },
             "growth_reports": growthReports.map { $0.cols },
             "work_comparisons": comparisons.map { $0.cols },
-            "fan_insights": fanInsights.map { $0.cols }
+            "fan_insights": fanInsights.map { $0.cols },
+            "copy_drafts": copyDrafts.map { $0.cols }
         ]
         let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: url, options: .atomic)
@@ -64,7 +66,7 @@ struct BackupService {
             "work_analyses", "account_checkups", "fan_persona_snapshots", "comments",
             "scripts", "script_versions", "knowledge_items", "knowledge_evidence",
             "inspiration_sessions", "inspiration_options", "predictions", "prediction_actuals",
-            "growth_reports", "work_comparisons", "ai_requests"
+            "growth_reports", "work_comparisons", "copy_drafts", "ai_requests"
         ]
         func backupHasTable(_ name: String) throws -> Bool {
             try db.query("SELECT name FROM bk.sqlite_master WHERE type = 'table' AND name = ?", [name]).first != nil
@@ -98,7 +100,7 @@ struct BackupService {
             "work_analyses", "account_checkups", "fan_persona_snapshots", "comments",
             "script_versions", "scripts", "knowledge_evidence", "knowledge_items",
             "inspiration_options", "inspiration_sessions", "prediction_actuals", "predictions",
-            "growth_reports", "work_comparisons", "ai_requests"
+            "growth_reports", "work_comparisons", "copy_drafts", "ai_requests"
         ]
         try db.exec("BEGIN IMMEDIATE;")
         do {

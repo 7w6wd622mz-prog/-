@@ -13,12 +13,14 @@ final class CoreLogicTests: XCTestCase {
     func testMigrationsAndAuth() throws {
         let db = try makeDB()
         let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table'")
-        XCTAssertGreaterThanOrEqual(tables.count, 21, "迁移应建出 21 张表（含增长报告表与高低对比报告表）")
-        XCTAssertEqual(db.userVersion, 3, "迁移版本应为 v3")
+        XCTAssertGreaterThanOrEqual(tables.count, 22, "迁移应建出 22 张表（含增长报告、高低对比与文案库表）")
+        XCTAssertEqual(db.userVersion, 4, "迁移版本应为 v4")
         let growthTable = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='growth_reports'")
         XCTAssertFalse(growthTable.isEmpty, "growth_reports 表应存在")
         let compareTable = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='work_comparisons'")
         XCTAssertFalse(compareTable.isEmpty, "work_comparisons 表应存在")
+        let copyDraftTable = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='copy_drafts'")
+        XCTAssertFalse(copyDraftTable.isEmpty, "copy_drafts 表应存在")
 
         try AuthService.seedDefaultUserIfNeeded(db)
         let auth = AuthService(db: db)
@@ -682,5 +684,115 @@ final class CoreLogicTests: XCTestCase {
         // 清空业务数据后对比报告一并移除
         try BackupService(db: db).clearBusinessData()
         XCTAssertNil(try service.latestReport())
+    }
+
+    func testFanGainFallbackAndCopyLibrary() async throws {
+        // 1. 截图粉丝分析补齐总览：净涨粉（30日/7日净增）与粉丝数（粉丝指数）
+        let db = try makeDB()
+        let workRepo = WorkRepo(db: db)
+        let snapRepo = SnapshotRepo(db: db)
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        for i in 0..<3 {
+            let w = Work(id: "fan-\(i)", platformWorkId: nil, title: "姐姐今天只许想我\(i)", dedupeKey: "fan-dk-\(i)",
+                         publishTime: base.addingTimeInterval(Double(i) * 86400), durationSec: 30,
+                         topics: ["#撒娇", "#晚安"], scene: "粘人小狗", emotion: "撒娇",
+                         openingStyle: "耳边低语", coverText: nil, scriptId: nil, source: "manual",
+                         createdAt: base, updatedAt: base, deletedAt: nil)
+            try workRepo.save(w)
+            try snapRepo.insert(MetricSnapshot(
+                id: "fan-s\(i)", workId: w.id, capturedAt: base, plays: 50000 + i * 4000,
+                likes: 3000, comments: 260, shares: 150, collects: 380,
+                followersGained: nil, followersLost: nil, completionRate: 0.35,
+                avgWatchSec: 10, source: "manual", screenshotId: nil, fieldConfidence: 1.0, isCurrent: true))
+        }
+        let store = FanInsightStore(db: db)
+        try store.saveAnalysis(FanAnalysisInsight(
+            capturedAt: Date(), screenshotId: nil, fanIndex: 11751, fanIndexChange7d: 0.0003,
+            active30d: 267, activeChange7d: -0.0074, netGain30d: 6, netGain7d: 4,
+            unfollow30d: 191, unfollow7d: 49, revisit30d: 169, revisit7d: 51,
+            sourceTop: "视频推荐", sourceTopShare: 0.767, sourceTopChange: "+228.6%", sourceSummary: nil))
+
+        let statsService = StatsService(db: db)
+        let s30 = try statsService.stats(periodDays: 30)
+        XCTAssertEqual(s30.netFollowers, 6, "近30天净涨粉应取截图里的30日净增")
+        XCTAssertTrue(s30.netFollowersSource?.contains("粉丝分析截图") == true)
+        XCTAssertEqual(s30.followers, 11751, "未手动保存粉丝数时应取截图里的粉丝指数")
+        XCTAssertEqual(s30.followersSource, "粉丝分析截图")
+        XCTAssertFalse(s30.missingFields.contains("涨粉/脱粉"), "已有截图净增时不应再提示涨粉待录入")
+        let s7 = try statsService.stats(periodDays: 7)
+        XCTAssertEqual(s7.netFollowers, 4, "近7天应取截图里的7日净增")
+
+        try statsService.setAccountFollowers(12000)
+        XCTAssertEqual(try statsService.stats(periodDays: 30).followers, 12000, "手动保存的粉丝数优先")
+        // 无粉丝分析截图时保持待录入
+        _ = try? db.run("DELETE FROM app_settings WHERE key = 'fan_analysis_json'")
+        let missing = try statsService.stats(periodDays: 30)
+        XCTAssertEqual(missing.netFollowers, 0)
+        XCTAssertNil(missing.netFollowersSource)
+        XCTAssertTrue(missing.missingFields.contains("涨粉/脱粉"))
+        try store.saveAnalysis(FanAnalysisInsight(
+            capturedAt: Date(), screenshotId: nil, fanIndex: 11751, fanIndexChange7d: 0.0003,
+            active30d: 267, activeChange7d: -0.0074, netGain30d: 6, netGain7d: 4,
+            unfollow30d: 191, unfollow7d: 49, revisit30d: 169, revisit7d: 51,
+            sourceTop: "视频推荐", sourceTopShare: 0.767, sourceTopChange: "+228.6%", sourceSummary: nil))
+
+        // 2. 文案库：历史依据、AI 条目标准化、自行改写、转脚本、收藏、删除
+        let service = CopyLibraryService(db: db)
+        let insight = try service.buildInsight()
+        XCTAssertEqual(insight.workCount, 3)
+        XCTAssertTrue(insight.topTopics.contains { $0.topic == "撒娇" })
+        XCTAssertTrue(insight.promptBlock.contains("#撒娇") && insight.promptBlock.contains("姐姐今天只许想我"))
+
+        let items = [
+            CopyLibraryAIItem(title: "参考一", body: "正文一", topics: ["撒娇", "#晚安", "撒娇"], direction: "延续爆款", rationale: "引用历史", scene: "粘人小狗", emotion: "撒娇", durationSec: 300),
+            CopyLibraryAIItem(title: " ", body: "空标题", topics: nil, direction: nil, rationale: nil, scene: nil, emotion: nil, durationSec: nil),
+            CopyLibraryAIItem(title: "参考二", body: "正文二", topics: nil, direction: nil, rationale: nil, scene: nil, emotion: nil, durationSec: nil)
+        ]
+        let made = CopyLibraryService.makeDrafts(items: items, count: 5, batchId: "test-batch")
+        XCTAssertEqual(made.count, 2)
+        XCTAssertEqual(made.first?.topics, ["#撒娇", "#晚安"])
+        XCTAssertEqual(made.first?.durationSec, 180, "时长应限制在上限 180 秒")
+        XCTAssertEqual(made.last?.direction, "参考方向")
+        XCTAssertEqual(made.last?.durationSec, 30)
+        let repo = CopyDraftRepo(db: db)
+        for d in made { try repo.save(d) }
+        let firstId = made[0].id
+        let edited = try service.updateDraft(id: firstId, title: " 改写后的标题 ", body: " 改写正文 ", topicsText: "妈妈 晚安", direction: "", status: "ready")
+        XCTAssertEqual(edited.title, "改写后的标题")
+        XCTAssertEqual(edited.topics, ["#妈妈", "#晚安"])
+        XCTAssertEqual(edited.status, "ready")
+        XCTAssertEqual(edited.direction, "参考方向")
+        XCTAssertEqual(try service.allDrafts().count, 2)
+
+        do {
+            _ = try service.updateDraft(id: firstId, title: " ", body: "正文", topicsText: "", direction: "", status: "draft")
+            XCTFail("空标题应被拒绝")
+        } catch {
+            XCTAssertNotNil(error)
+        }
+        let script = try service.convertToScript(draftId: firstId)
+        XCTAssertEqual(script.title, "改写后的标题")
+        XCTAssertEqual(script.source, "copy_library")
+        XCTAssertEqual(try service.allDrafts().first { $0.id == firstId }?.status, "used")
+        try service.setFavorite(id: firstId, value: true)
+        XCTAssertEqual(try service.allDrafts().first { $0.id == firstId }?.isFavorite, true)
+        try service.delete(id: firstId)
+        XCTAssertFalse(try service.allDrafts().contains { $0.id == firstId })
+
+        // 3. 未配置 AI 不生成、不落库；无历史作品拒生成
+        do {
+            _ = try await service.generateDrafts(count: 3, focus: "", extra: "", ai: AIService(db: db, settings: .default))
+            XCTFail("未配置 AI 不应生成参考文案")
+        } catch {
+            XCTAssertNotNil(error)
+        }
+        XCTAssertEqual(try service.allDrafts().count, 1, "未配置 AI 不应新增文案")
+        let empty = try makeDB()
+        do {
+            _ = try CopyLibraryService(db: empty).buildInsight()
+            XCTFail("无历史作品应提示先导入作品")
+        } catch {
+            XCTAssertNotNil(error)
+        }
     }
 }
