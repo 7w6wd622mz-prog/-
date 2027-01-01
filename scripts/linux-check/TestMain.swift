@@ -778,6 +778,8 @@ struct TestMain {
                 _ = try CopyLibraryService(db: emptyCopyDB).buildInsight()
             } catch { noHistoryRejected = true }
             check(noHistoryRejected, "文案库：无历史作品时拒生成")
+            try BackupService(db: db).clearBusinessData()
+            check(try CopyDraftRepo(db: db).fetchAll().isEmpty, "文案库：清空业务数据时一并清理")
 
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"

@@ -1,18 +1,19 @@
-# 音羽陪跑账号分析（iOS v1.4）
+# 音羽陪跑账号分析（iOS v2.0）
 
-仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。
+仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。v2.0 开启 ProMotion 120Hz 并重写背景动效/卡片渲染，账号总览的净涨粉与粉丝数改由「粉丝分析截图」的 30 日/7 日净增与粉丝指数自动补齐，并新增「AI 文案库」——根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转脚本。
 
 - 固定账号：`然羽的声音` / 初始密码：`1219962997`（仅本地校验，不开放注册）
 - 技术栈：SwiftUI + Swift Charts + Vision OCR + SQLite3 + Keychain + CryptoKit，**零第三方依赖**
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
-- 版本：v1.4（Build 8），数据库 `user_version = 3`（21 张表，v3 仅新增 `work_comparisons`，v1.4 无迁移）
+- 版本：v2.0（Build 9），数据库 `user_version = 4`（22 张表，v4 仅新增 `copy_drafts`，更新保留历史记录）
 
 > ⚠️ 构建验证状态（如实说明）：
-> - **Linux 逻辑回归（v1.4 Build 8 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **152 项**运行时测试全部通过（含 v1.4 新增的文案综合预测与手动回填 19 项），见 `scripts/linux-check/run.sh`。
-> - **macOS 构建（v1.4 Build 8 已通过）**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功（run `53098229626`）：1,528,922 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `1.4 (8)`，最低 iOS 16.0，SHA-256 `6e9ea72feec27e80bf1315a89035c25c7809f37a00521b6494f09138a13890af`。
-> - **模拟器测试（v1.4 Build 8 已通过，iOS 18.5 / iPhone 16）**：单元测试 **17/17** 通过（80.873 秒，含 5 项真实截图 Vision 端到端测试与 `testCopyFeaturePredictionAndManualSettlement`）；UI 冒烟测试 **317.393 秒**通过（run `53098229588`），产出 23 张附件截图 + 2 张 simctl 截图（新增 `07_predict_1_form` ~ `07_predict_4_settled` 四张，覆盖待回填入口、回填表单、输入 42000 即时命中提示、保存后记录变为已回填）。
-> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低对比归因 / 文案）、录音与播放；需真机与真实 Key 验证。
+> - **Linux 逻辑回归（v2.0 Build 9 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / **AI 文案库** / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **174 项**运行时测试全部通过（含 v2.0 新增的净涨粉补齐 4 项与文案库 20 项），见 `scripts/linux-check/run.sh`；全部 Swift 源码（含 SwiftUI 视图与测试代码）`swiftc -parse` 语法解析通过。
+> - **macOS 构建（v2.0 Build 9 未完成：被 GitHub Actions 计费拦截）**：本次推送（`497fb7e`，run `53103899306` / `53103899314`）在启动步骤前即失败，GitHub 检查注解为“The job was not started because recent account payments have failed or your spending limit needs to be increased.”（作业无任何步骤、无日志、无产物），连续重跑仍被拦截。需在 GitHub「Settings → Billing & plans」恢复付款方式或提高 spending limit 后重新运行工作流；**因此工作区 `YinyuAccount-unsigned.ipa` 仍是 v1.4 (Build 8)，不是 v2.0**。
+> - **模拟器测试（v2.0 Build 9 未完成：同上计费拦截）**：单元测试新增 `testFanGainFallbackAndCopyLibrary`（共 18 项）、UI 冒烟新增文案库分段与净涨粉断言（`05_tab_文案_1_library` ~ `05_tab_文案_4_edited`），本地无法在 Linux 运行 Xcode 模拟器，故尚未实跑。
+> - **仍未验证**：v2.0 的 macOS 编译 / 模拟器测试 / IPA 产物（等待 GitHub Actions 恢复）；真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低对比归因 / 文案 / **AI 文案库批量文案**）、120Hz ProMotion 实际帧率、录音与播放；需真机与真实 Key 验证。
+
 ---
 
 ## 一、构建未签名 IPA（不代签名）
@@ -45,13 +46,13 @@ bash scripts/build_unsigned_ipa.sh
 SWIFTC=/path/to/swiftc bash scripts/linux-check/run.sh
 ```
 
-只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（21 张表、`user_version = 3`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **152 项**。
+只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（22 张表、`user_version = 4`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **174 项**。
 
 ### 模拟器测试（单元测试 + UI 冒烟）
 
 `.github/workflows/simulator-tests.yml` 会在 macOS runner 的 iOS 18.5 模拟器（iPhone 16）上执行：
 
-- `YinyuAccountTests`（v1.4 Build 8 共 17 项，新增文案综合预测与手动回填测试）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、**AI 输出解码容错与截断修复**、**OCR 合并行多列数值拆分**、数值/日期解析，**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`），以及 `RealScreenshotVisionTests` 的 **5 项真实截图 Vision 端到端测试**（用用户上传的 5 张抖音截图跑真实 OCR + 本地解析，断言字段与截图一致）和 `testComparisonAnalysisAndPersistence`（高低作品自动挑选、归因、落库与清理）。
+- `YinyuAccountTests`（v2.0 Build 9 共 18 项，新增净涨粉截图补齐与 AI 文案库测试；v2.0 因 Actions 计费拦截尚未实跑）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、**AI 输出解码容错与截断修复**、**OCR 合并行多列数值拆分**、数值/日期解析，**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`），以及 `RealScreenshotVisionTests` 的 **5 项真实截图 Vision 端到端测试**（用用户上传的 5 张抖音截图跑真实 OCR + 本地解析，断言字段与截图一致）和 `testComparisonAnalysisAndPersistence`（高低作品自动挑选、归因、落库与清理）。
 - `YinyuAccountUITests`：启动（`YINYU_UI_TEST_SEED=1` 演示数据：18 条作品 + 粉丝分析/画像/兴趣示例）→ 输入密码登录 → 总览 → 进入「增长引擎」依次切换涨粉漏斗/爆款基因/选题矩阵/增长策略并各上滑截图 → 返回后依次切换作品/体检（含「粉丝画像」分段截图）/文案/我的 Tab 截图。
 - 产物：`simulator-screenshots`（UI 测试附件 + `simctl` 截图）与 `simulator-test-logs`。
 
@@ -308,3 +309,53 @@ YinyuAccount/
 | 截图复核 | 登录页：纯黑底 + 暗金圆章金边声波 + 深色金边按钮；总览：背景近黑无棕金雾，卡片中性炭黑，金只出现在小图标、选中周期胶囊与 Tab 选中项；增长引擎：选中胶囊暗金 + 细金边，热力图为黑金单色；预测页顶部显示「有 1 条预测待回填 · 睡前只哄你一个人 · 预测播放 3.0万 ~ 7.6万 · 填写回填」，新作品预测表单含「作品文案（正文 / 口播稿）0 字」多行输入；回填页显示摘要（12 条 / 0.52 / 94/100），输入 42000 即时提示「落在预测区间内（3.0万 ~ 7.6万）」；保存后返回预测页：「预测真实性校验」2 条已回填、区间命中率 100%、平均误差 21%，记录「睡前只哄你一个人」已回填、文案综合 94/100 · 区间系数 x1.107、实际播放 4.2万 · 区间命中，按钮变为「修改回填」 |
 | 过程与修复 | 首轮 UI 冒烟（run `53089873044`）两次失败：① 进入高低作品对比页时模拟器偶发 60 秒未 idle，导致查询超时；② 重跑时已跑进回填页输入框，但被工作流 `-maximum-test-execution-time-allowance 420` 截断在 7 分钟。修复：将 UI 冒烟的执行上限放宽到 900 / 1500 秒；`IconBadge` 由 3 层叠加简化为单层黑金渐变以减轻软件渲染负担；随后通过（attempt 3，544.935 秒）。再将回填后的截图断言改为滚动到记录可见（`isHittable`）再截，最终 run `53098229588` 以 317.393 秒通过，`07_predict_4_settled` 完整展示回填后的校验统计与记录 |
 | 未验证 | 真机签名安装（全能签）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用（截图结构化 / 增长方案 / 高低对比归因 / 文案）、录音播放 |
+
+---
+
+## 十、v2.0 更新：ProMotion 120Hz、截图净增补齐与 AI 文案库
+
+### 10.1 刷新率与渲染性能
+
+- **开启 120Hz**：新增根目录 `Info.plist`（仅 `CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`），工程 App target 设置 `INFOPLIST_FILE = Info.plist` 与 `GENERATE_INFOPLIST_FILE = YES` 合并；iPhone 16 Pro 等 ProMotion 机型解锁 120Hz，60Hz 机型保持原生 60Hz。
+- **背景极光不再逐帧重绘**：`AuroraField` 由 `TimelineView(24fps) + Canvas + blur(62)` 重写为 5 个径向渐变光斑的位移动画（`.easeInOut(16s).repeatForever` + `drawingGroup()`），由渲染服务器按原生刷新率合成，去掉每帧一次的大半径模糊。
+- **粒子时间线跟随原生刷新率**：`ParticleField` 的 `minimumInterval` 由 1/20 秒改为 1/120 秒，`Canvas(rendersAsynchronously: true)`；数量仍为 14，仅 1/5 淡金。
+- **减少卡片渲染层数**：`GlassCard` 去掉 `.ultraThinMaterial`（滚动时不再逐帧做背景模糊）、去掉顶部高光线的 `.blur(0.4)`、合并两层阴影为一层黑色阴影；`card` 不透明度 0.78 → 0.90 保持质感。`GlowOrb` 由 `blur` 改为径向渐变。按钮扫光、呼吸点、均衡器等其余动效在开启 120Hz 后随系统原生刷新率运行，UI 测试与「减弱动态效果」下仍自动关闭。
+
+### 10.2 总览净涨粉 / 粉丝数自动读取粉丝分析截图
+
+- `StatsService.stats` 读取 `FanInsightStore.latestAnalysis()`：
+  - 净涨粉优先取账号级「粉丝分析截图」的净增：近 7 天取 `netGain7d`（无则回退 `netGain30d`），其余周期取 `netGain30d`（无则回退 `netGain7d`）；并写入 `netFollowersSource`（如「粉丝分析截图 · 近30日净增」）。没有截图净增时退回作品快照 `followersGained - followersLost` 累计，再没有才标注待录入。
+  - 粉丝数：手动/主页截图保存的 `account_followers` 优先；没有时取粉丝分析截图的 `fanIndex`（tooltip 精确值 11751，而非卡片取整 1.2万），来源标注「粉丝分析截图」。
+  - 有截图净增后不再把「涨粉/脱粉」列为缺失项。
+- 总览页：主卡标题在无粉丝数时显示「净涨粉」，有粉丝数时显示「当前粉丝数」并在数字下方展示「净涨粉来源：…」；指标网格的「粉丝数」「净涨粉」显示来源提示（如「来自粉丝分析截图」「粉丝分析截图 · 近30日净增」）。
+- 截图解析链路本身未改动（`fan_data` 已能识别 `fan_index / fan_net_gain_30d / fan_net_gain_7d / fan_unfollow_* / fan_revisit_* / fan_source_*`），本次补齐的是从已识别数据到总览展示的「最后一公里」。
+- 演示种子不再预置 `account_followers`，UI 测试与截图直接验证「粉丝指数 18500 / 30日净增 +6」的补齐路径。
+
+### 10.3 AI 文案库（生成 + 自行改写）
+
+- **数据库 v4**：`Migrations.currentVersion = 4`，`SchemaV4.sql` 只新增 `copy_drafts` 表（id / title / body / topics_json / direction / rationale / scene / emotion / duration_sec / status / source / is_favorite / batch_id / created_at / updated_at / deleted_at + 时间索引），不改动已有表；`BackupService` 的 JSON 导出、备份恢复与清空业务数据均纳入 `copy_drafts`。
+- **模型与仓储**：`CopyDraft`（含 `statusLabel` 草稿/可用/已用）与 `CopyDraftRepo`（fetchAll/fetch/save/setFavorite/softDelete/hardDelete）。
+- **历史依据 `CopyLibraryService.buildInsight()`**：读取全部历史作品与当前快照，汇总历史话题（`StatsService.topicStats` 前 8，含使用次数与平均播放）、表现较好作品（按播放前 6，含场景/情绪/话题/播放/互动率/涨粉率）、按场景平均播放排序的内容方向（前 5）、知识库已验证经验（前 4）、粉丝画像/粉丝兴趣/粉丝分析（来自粉丝截图），拼成提示词摘要；没有作品时抛出「还没有历史作品…」，不编造。
+- **生成**：`generateDrafts(count:focus:extra:ai:)` 调用 DeepSeek（`Purpose.copyLibrary`，`copyLibrarySystem` / `copyLibraryUser`，temperature 0.95），要求返回 `{"items":[{title, body, topics, direction, rationale, scene, emotion, duration_sec}]}`；`CopyLibraryAIResult/CopyLibraryAIItem` 宽松解码（`content/copy/text` 均可作正文、数字字符串可转 int、坏条目跳过）。
+- **标准化纯函数 `makeDrafts`**：跳过空标题/空正文、去重标题、时长限制 10~180 秒（缺省 30）、话题补 `#` 并去重、缺省方向「参考方向」；无有效条目时报错「AI 没有返回可用的参考文案」且不落库。条数限制 1~10。
+- **自行改写与流转**：`updateDraft`（标题/正文不能为空；话题重解析；状态只接受 draft/ready/used）、`setFavorite`、`delete`（软删除）、`convertToScript`（生成 `source = copy_library` 的 `Script` 并把草稿标记为已用）。原「文案库（脚本）」页面更名为「脚本库」，避免与新文案库混淆。
+- **界面**：文案页分段改为「灵感扩展 / 直接创作 / 文案库」三段。文案库面板含：AI 文案库说明卡（注明只发送标题、话题与统计摘要，不上传原图）、账号历史依据卡（话题标签 + 可展开查看高播放作品 / 内容方向 / 粉丝偏好）、生成控制卡（3/5/8 条、侧重方向：延续爆款 / 拓展新场景 / 强化涨粉 / 粉丝兴趣定制、补充要求、`copy_generate` 主按钮）、参考文案列表（方向徽章、状态徽章「草稿/可用/已用」、收藏星标、标题、正文 4 行、话题标签、依据摘要，以及「改写」「复制」「转脚本」「删除」按钮）。「改写」打开 `CopyDraftEditorView`（`copy_draft_title_field` / `copy_draft_body_field` / 状态胶囊 / `copy_draft_save`），保存后回到列表并刷新状态。
+- **未配置 AI**：主按钮按下后提示「尚未配置 AI 接口…」，不发起请求、不写入草稿；`buildInsight` 无作品时给出明确引导。
+
+### 10.4 UI 种子与测试（v2.0）
+
+- `UISeed` 新增 3 条参考文案（`batch_id = uitest_seed`，启动前清理），并移除 `setAccountFollowers(18500)`，让总览演示「粉丝分析截图」补齐路径。
+- `YinyuAccountTests` 新增 `testFanGainFallbackAndCopyLibrary`：30 天净涨粉=6 / 7 天=4 / 粉丝数=11751 且来源为粉丝分析截图；手动粉丝数优先；无截图时仍待录入；文案库历史依据、条目标准化、改写、空标题拒绝、转脚本、收藏、删除、未配置 AI 不落库、无历史作品拒生成。
+- Linux 回归新增 24 项：净涨粉补齐 4 项（30 天/7 天/不再缺失/无截图回退）与文案库 20 项（历史依据、提示词含历史作品与话题、空标题跳过、话题与时长规整、缺省值、改写保存、空标题拒绝、列表、转脚本、已用标记、收藏、删除、AI 结果宽松解码、未配置 AI 不生成不落库、无历史作品拒生成、清空业务数据一并清理）。
+- UI 冒烟新增：登录后断言「净涨粉 +6」；文案 Tab 切入「文案库」→ 截图列表 → 点第一条「改写」→ 状态改为「可用」并保存 → 返回断言状态变为「可用」并截图。
+- 版本 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 9`。
+
+### 10.5 v2.0 验证状态（如实记录）
+
+| 检查 | 结果 |
+|---|---|
+| Linux 逻辑回归（`scripts/linux-check/run.sh`） | **174/174 通过**（Swift 5.10 真实类型检查 + 运行时断言，新增净涨粉补齐 4 项、文案库 20 项）；全部 Swift 源码 `swiftc -parse` 通过 |
+| GitHub Actions · Build Unsigned IPA（run `53103899306`、attempt 2 `164443061527`） | **失败（非代码错误）**：作业在步骤开始前被拦截，检查注解为账户付款失败 / spending limit 需提高；无步骤、无日志、无产物 |
+| GitHub Actions · Simulator Tests（run `53103899314`） | **失败（同上计费拦截）**，未执行 |
+| v2.0 IPA | **未产出**；工作区现有 `YinyuAccount-unsigned.ipa` 仍为 v1.4 (Build 8, run `53098229626`) |
+| 恢复方式 | 在 GitHub 账号 Settings → Billing & plans 恢复付款方式或提高 spending limit 后重新触发工作流（或本地 Mac 执行 `bash scripts/build_unsigned_ipa.sh` 与模拟器测试） |
