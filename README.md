@@ -10,9 +10,11 @@
 
 > ⚠️ 构建验证状态（如实说明）：
 > - **Linux 逻辑回归（v2.0 Build 9 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / **AI 文案库** / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **174 项**运行时测试全部通过（含 v2.0 新增的净涨粉补齐 4 项与文案库 20 项），见 `scripts/linux-check/run.sh`；全部 Swift 源码（含 SwiftUI 视图与测试代码）`swiftc -parse` 语法解析通过。
-> - **macOS 构建（v2.0 Build 9 未完成：被 GitHub Actions 计费拦截）**：本次推送（`497fb7e`，run `53103899306` / `53103899314`）在启动步骤前即失败，GitHub 检查注解为“The job was not started because recent account payments have failed or your spending limit needs to be increased.”（作业无任何步骤、无日志、无产物），连续重跑仍被拦截。需在 GitHub「Settings → Billing & plans」恢复付款方式或提高 spending limit 后重新运行工作流；**因此工作区 `YinyuAccount-unsigned.ipa` 仍是 v1.4 (Build 8)，不是 v2.0**。
-> - **模拟器测试（v2.0 Build 9 未完成：同上计费拦截）**：单元测试新增 `testFanGainFallbackAndCopyLibrary`（共 18 项）、UI 冒烟新增文案库分段与净涨粉断言（`05_tab_文案_1_library` ~ `05_tab_文案_4_edited`），本地无法在 Linux 运行 Xcode 模拟器，故尚未实跑。
-> - **仍未验证**：v2.0 的 macOS 编译 / 模拟器测试 / IPA 产物（等待 GitHub Actions 恢复）；真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低对比归因 / 文案 / **AI 文案库批量文案**）、120Hz ProMotion 实际帧率、录音与播放；需真机与真实 Key 验证。
+> - **macOS 构建（v2.0 Build 9 已通过）**：私有仓库 Actions 被账户计费拦截后，按方案 1 将仓库临时设为 Public 使用免费 Actions，并通过 `workflow_dispatch` 重新触发（run `53106525238`）：`YinyuAccount-unsigned.ipa` 1,620,444 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `2.0 (9)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`，最低 iOS 16.0，SHA-256 `705cc3cf67707f5a30e70c275992a8f83ef87bbfb784939387b0155d6c8d374e`。
+> - **模拟器测试（v2.0 Build 9 已通过，iOS 18.5 / iPhone 16，run `53106527427`）**：单元测试 **18/18** 通过（122.212 秒，含 `testFanGainFallbackAndCopyLibrary` 与 5 项真实截图 Vision 测试）；UI 冒烟 **299.249 秒**通过，产出 27 张附件截图 + 2 张 simctl 截图（共 29 张，新增 `05_tab_文案_1_library` ~ `05_tab_文案_4_edited`）。
+> - **截图复核**：总览主卡显示「当前粉丝数 1.85万 / 净涨粉 +6 / 净涨粉来源：粉丝分析截图 · 近30日净增」；文案库显示「账号历史依据 18 条作品 · 8 个话题」、3/5/8 条与四个侧重方向、3 条参考文案（方向徽章 / 草稿 / 正文 / 话题 / 依据 / 改写·复制·转脚本）；改写页含标题、正文、话题、方向、状态胶囊与「保存修改」；保存返回后为「共 3 条 · 草稿 2 · 可用 1」，首条状态变为「可用」。
+> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低作品对比 / 文案 / AI 文案库批量生成）、录音与播放、iPhone 16 Pro 真机 120Hz 帧率；需真机与真实 Key 验证。
+> - **仓库状态提醒**：本次构建依赖仓库处于 Public 状态；构建完成后需在 GitHub 仓库 Settings → General → Danger Zone 手动切回 Private。
 
 ---
 
@@ -355,7 +357,8 @@ YinyuAccount/
 | 检查 | 结果 |
 |---|---|
 | Linux 逻辑回归（`scripts/linux-check/run.sh`） | **174/174 通过**（Swift 5.10 真实类型检查 + 运行时断言，新增净涨粉补齐 4 项、文案库 20 项）；全部 Swift 源码 `swiftc -parse` 通过 |
-| GitHub Actions · Build Unsigned IPA（run `53103899306`、attempt 2 `164443061527`） | **失败（非代码错误）**：作业在步骤开始前被拦截，检查注解为账户付款失败 / spending limit 需提高；无步骤、无日志、无产物 |
-| GitHub Actions · Simulator Tests（run `53103899314`） | **失败（同上计费拦截）**，未执行 |
-| v2.0 IPA | **未产出**；工作区现有 `YinyuAccount-unsigned.ipa` 仍为 v1.4 (Build 8, run `53098229626`) |
-| 恢复方式 | 在 GitHub 账号 Settings → Billing & plans 恢复付款方式或提高 spending limit 后重新触发工作流（或本地 Mac 执行 `bash scripts/build_unsigned_ipa.sh` 与模拟器测试） |
+| GitHub Actions · Build Unsigned IPA（run `53106525238`） | **success**：`YinyuAccount-unsigned.ipa` 1,620,444 字节，arm64，无 `_CodeSignature` / `embedded.mobileprovision`，Info.plist `2.0 (9)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`，最低 iOS 16.0，SHA-256 `705cc3cf67707f5a30e70c275992a8f83ef87bbfb784939387b0155d6c8d374e` |
+| GitHub Actions · Simulator Tests（run `53106527427`，iOS 18.5 / iPhone 16） | **success**：单元测试 **18/18**（122.212 秒，含 `testFanGainFallbackAndCopyLibrary` 与 5 项真实截图 Vision 测试）；UI 冒烟 `testLoginAndAllTabs` **299.249 秒**通过；截图 27 张附件 + 2 张 simctl（共 29 张） |
+| 截图复核 | 总览「当前粉丝数 1.85万 · 净涨粉 +6 · 净涨粉来源：粉丝分析截图 · 近30日净增」；文案库「18 条作品 · 8 个话题」、3/5/8 条、4 个侧重方向、3 条参考文案（方向 / 草稿 / 正文 / 话题 / 依据 / 改写·复制·转脚本）；改写页字段完整；保存后「共 3 条 · 草稿 2 · 可用 1」且首条状态为「可用」 |
+| 计费拦截处理 | 私有仓库触发时被 GitHub Actions 计费注解拦截（run `53103899306` / `53103899314` / `53104348463`，作业 0 步骤）；将仓库设为 Public 后公开仓库 Actions 免费，`workflow_dispatch` 触发两条工作流均 success；构建完成后需手动将仓库切回 Private |
+| 未验证 | 真机签名安装（全能签）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用（截图结构化 / 增长方案 / 对比归因 / 文案 / AI 文案库）、录音播放、iPhone 16 Pro 真机 120Hz 帧率 |
