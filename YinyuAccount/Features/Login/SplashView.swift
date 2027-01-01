@@ -143,7 +143,6 @@ struct SplashView: View {
             .overlay(alignment: .topTrailing) { skipButton }
         }
         .background(Theme.bg.ignoresSafeArea())
-        .accessibilityIdentifier("splash_root")
         .onAppear {
             audio.onFinish = { finish() }
             audio.start()
