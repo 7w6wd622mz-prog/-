@@ -950,4 +950,208 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(updatedSnap.likes, 304, "二次合并应保留未提供的点赞")
         XCTAssertEqual(updatedSnap.followersGained, 45, "二次合并应保留未提供的涨粉")
     }
+
+    // MARK: v2.2 三屏单作品 / 粉丝多图 / 置信度 / AI 校准
+
+    private func blk(_ text: String, _ x: Double, _ y: Double, _ w: Double = 0.2, _ h: Double = 0.018) -> OCRBlock {
+        OCRBlock(text: text, x: x, y: y, w: w, h: h)
+    }
+
+    private func parse(_ blocks: [OCRBlock]) -> ScreenshotParseResult {
+        ScreenshotParser.parse(blocks: blocks)
+    }
+
+    private func fieldMap(_ r: ScreenshotParseResult) -> [String: String] {
+        var m: [String: String] = [:]
+        for f in r.fields {
+            if let v = f.value, !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m[f.key] = v }
+        }
+        return m
+    }
+
+    private func confMap(_ r: ScreenshotParseResult) -> [String: Double] {
+        var m: [String: Double] = [:]
+        for f in r.fields { m[f.key] = f.confidence }
+        return m
+    }
+
+    private func makeRecord(_ result: ScreenshotParseResult, db: SQLiteDatabase) throws -> ScreenshotRecord {
+        let rec = ScreenshotRecord(id: ID.new(), fileName: "t.jpg", localPath: "Screenshots/t.jpg", fileSha256: ID.new(),
+                                   screenType: result.screenType, importedAt: Date(), ocrStatus: "success", ocrText: nil,
+                                   parsedJson: nil, parserEngine: "vision+local", parserVer: "1.1.0",
+                                   linkedWorkId: nil, reviewStatus: "draft")
+        try ScreenshotRepo(db: db).insert(rec)
+        let fields = result.fields.map { pf in
+            ScreenshotField(id: ID.new(), screenshotId: rec.id, fieldKey: pf.key, rawValue: pf.raw ?? pf.value,
+                            parsedValue: pf.value ?? "", normalizedNum: OCRService.parseNumber(pf.value),
+                            confidence: pf.confidence, ambiguity: pf.ambiguity, issueNote: pf.note,
+                            confirmedValue: nil, isConfirmed: false, bboxJson: nil)
+        }
+        try ScreenshotRepo(db: db).replaceFields(screenshotId: rec.id, fields: fields)
+        return rec
+    }
+
+    func testThreeScreenWorkDetailFanMergeConfidenceAndCalibration() async throws {
+        // 1. 三张单作品分屏：第一张是标题与流量，第二张是平均播放时长与涨粉，第三张是脱粉
+        let screen1 = parse([
+            blk("作品数据详情", 0.36, 0.93, 0.28),
+            blk("别跑姐姐#声控男友#氛围感配音", 0.2, 0.875, 0.7),
+            blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
+            blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1), blk("评论量", 0.72, 0.625, 0.1),
+            blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06), blk("60", 0.72, 0.60, 0.05),
+            blk("分享量", 0.08, 0.57, 0.1), blk("收藏量", 0.40, 0.57, 0.1),
+            blk("183", 0.08, 0.545, 0.06), blk("52", 0.40, 0.545, 0.05),
+            blk("完播率", 0.08, 0.515, 0.1), blk("9.12%", 0.08, 0.49, 0.08)
+        ])
+        XCTAssertEqual(screen1.screenType, "work_detail")
+        XCTAssertEqual(screen1.fields.first { $0.key == "plays" }?.value, "12000")
+
+        let screen2 = parse([
+            blk("平均播放时长", 0.08, 0.60, 0.2), blk("11.4秒", 0.08, 0.575, 0.11),
+            blk("涨粉数", 0.40, 0.60, 0.12), blk("503", 0.40, 0.575, 0.07),
+            blk("观众分析", 0.42, 0.90, 0.16)
+        ])
+        XCTAssertEqual(screen2.screenType, "work_detail", "滚动分屏没有标题也应判为单作品")
+        XCTAssertEqual(screen2.fields.first { $0.key == "avg_watch_time" }?.value, "11.4")
+        XCTAssertEqual(screen2.fields.first { $0.key == "followers_gained" }?.value, "503")
+
+        let screen3 = parse([
+            blk("作品数据详情", 0.36, 0.93, 0.28),
+            blk("涨粉率", 0.08, 0.64, 0.1), blk("0.42%", 0.08, 0.615, 0.08),
+            blk("脱粉数", 0.40, 0.64, 0.12), blk("1", 0.40, 0.615, 0.03),
+            blk("平均播放时长", 0.08, 0.56, 0.2), blk("00:11", 0.08, 0.535, 0.08),
+            blk("涨粉数", 0.40, 0.56, 0.12), blk("503", 0.40, 0.535, 0.07)
+        ])
+        XCTAssertEqual(screen3.screenType, "work_detail")
+        XCTAssertEqual(screen3.fields.first { $0.key == "followers_lost" }?.value, "1")
+        XCTAssertEqual(screen3.fields.first { $0.key == "followers_gained" }?.value, "503", "涨粉率不应被当成涨粉数")
+        XCTAssertEqual(screen3.fields.first { $0.key == "avg_watch_time" }?.value, "11", "00:11 应转为 11 秒")
+
+        var plan = ScreenshotBatchMerger.plan(inputs: [
+            ScreenshotBatchMerger.Input(screenshotId: "a", screenType: "work_detail", values: fieldMap(screen1), fieldConfidences: confMap(screen1)),
+            ScreenshotBatchMerger.Input(screenshotId: "b", screenType: "work_detail", values: fieldMap(screen2), fieldConfidences: confMap(screen2)),
+            ScreenshotBatchMerger.Input(screenshotId: "c", screenType: "work_detail", values: fieldMap(screen3), fieldConfidences: confMap(screen3))
+        ])
+        XCTAssertEqual(plan.groups.count, 1, "三张分屏（后两张无标题）应归为同一条作品")
+        XCTAssertTrue(plan.canMerge)
+        let merged = try XCTUnwrap(plan.groups.first)
+        XCTAssertEqual(merged.followersGained, "503")
+        XCTAssertEqual(merged.followersLost, "1")
+        XCTAssertEqual(try XCTUnwrap(OCRService.parseNumber(merged.avgWatchTime)), 11.4, accuracy: 0.001)
+        XCTAssertEqual(merged.missingMetricLabels, [])
+        XCTAssertGreaterThan(merged.confidence, 0.6)
+        XCTAssertEqual(merged.sourceScreenshotIds.count, 3)
+
+        // 2. 合并落库：9 项指标与综合置信度写入快照，三张截图全部确认
+        let db = try makeDB()
+        let r1 = try makeRecord(screen1, db: db)
+        let r2 = try makeRecord(screen2, db: db)
+        let r3 = try makeRecord(screen3, db: db)
+        let dbPlan = ScreenshotBatchMerger.plan(inputs: [
+            ScreenshotBatchMerger.Input(screenshotId: r1.id, screenType: "work_detail", values: fieldMap(screen1), fieldConfidences: confMap(screen1)),
+            ScreenshotBatchMerger.Input(screenshotId: r2.id, screenType: "work_detail", values: fieldMap(screen2), fieldConfidences: confMap(screen2)),
+            ScreenshotBatchMerger.Input(screenshotId: r3.id, screenType: "work_detail", values: fieldMap(screen3), fieldConfidences: confMap(screen3))
+        ])
+        let res = try ScreenshotImporter.applyMergedPlan(db: db, plan: dbPlan)
+        let wid = try XCTUnwrap(res.workIds.first)
+        let snap = try XCTUnwrap(try SnapshotRepo(db: db).current(workId: wid))
+        XCTAssertEqual(snap.plays, 12000)
+        XCTAssertEqual(snap.followersGained, 503)
+        XCTAssertEqual(snap.followersLost, 1)
+        XCTAssertEqual(try XCTUnwrap(snap.avgWatchSec), 11.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(snap.completionRate), 0.0912, accuracy: 0.0001)
+        XCTAssertEqual(snap.fieldConfidence, dbPlan.groups[0].confidence, accuracy: 0.0001)
+        let rows = try db.query("SELECT review_status, linked_work_id FROM screenshots WHERE id IN (?, ?, ?)", [r1.id, r2.id, r3.id])
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertTrue(rows.allSatisfy { ($0.string("review_status") ?? "") == "confirmed" && $0.string("linked_work_id") == wid })
+
+        // 3. 粉丝分析两屏合并（基础数据 + 关注来源），并与单张导入非破坏合并
+        let fanA = parse([
+            blk("基础数据", 0.06, 0.84, 0.14),
+            blk("粉丝指数", 0.08, 0.81, 0.12), blk("30日互动粉丝", 0.38, 0.81, 0.18), blk("30日净增粉丝", 0.70, 0.81, 0.18),
+            blk("1.2万", 0.08, 0.785, 0.1), blk("267", 0.38, 0.785, 0.08), blk("6", 0.70, 0.785, 0.04),
+            blk("近7日0.03%", 0.08, 0.762, 0.16), blk("近7日-0.74%", 0.38, 0.762, 0.18), blk("7日净增4", 0.70, 0.762, 0.14),
+            blk("30日取关粉丝", 0.08, 0.73, 0.18), blk("30日回访粉丝", 0.38, 0.73, 0.18),
+            blk("191", 0.08, 0.705, 0.08), blk("169", 0.38, 0.705, 0.08),
+            blk("7日取关49", 0.08, 0.682, 0.14), blk("7日回访51", 0.38, 0.682, 0.14)
+        ])
+        let fanB = parse([
+            blk("关注来源", 0.06, 0.50, 0.12),
+            blk("你的粉丝关注来源通过视频推荐的方式增长显著，通过视频详情页的方式下降明显。", 0.08, 0.46, 0.84),
+            blk("视频推荐", 0.06, 0.40, 0.16), blk("76.7%", 0.45, 0.40, 0.1), blk("+228.6%", 0.82, 0.40, 0.12)
+        ])
+        XCTAssertEqual(fanA.screenType, "fan_data")
+        XCTAssertEqual(fanB.screenType, "fan_data")
+        let fdb = try makeDB()
+        let fa = try makeRecord(fanA, db: fdb)
+        let fb = try makeRecord(fanB, db: fdb)
+        let fanPlan = ScreenshotBatchMerger.plan(inputs: [
+            ScreenshotBatchMerger.Input(screenshotId: fa.id, screenType: "fan_data", values: fieldMap(fanA), fieldConfidences: confMap(fanA)),
+            ScreenshotBatchMerger.Input(screenshotId: fb.id, screenType: "fan_data", values: fieldMap(fanB), fieldConfidences: confMap(fanB))
+        ])
+        XCTAssertTrue(fanPlan.canMerge)
+        XCTAssertEqual(fanPlan.fanGroups.count, 1)
+        XCTAssertEqual(fanPlan.fanGroups[0].sourceScreenshotIds.count, 2)
+        _ = try ScreenshotImporter.applyMergedPlan(db: fdb, plan: fanPlan)
+        let mergedFan = try XCTUnwrap(FanInsightStore(db: fdb).latestAnalysis())
+        XCTAssertEqual(mergedFan.fanIndex, 12000)
+        XCTAssertEqual(mergedFan.active30d, 267)
+        XCTAssertEqual(mergedFan.sourceTop, "视频推荐")
+        XCTAssertEqual(mergedFan.sourceScreenshotIds?.count, 2)
+        XCTAssertGreaterThan(mergedFan.confidence ?? 0, 0.7)
+
+        // 单张粉丝分屏再次导入：不清空已有字段
+        let partial = ScreenshotParseResult(schemaVersion: 1, screenType: "fan_data", fields: [
+            ParsedField(key: "fan_source_top", value: "搜索", raw: "搜索", confidence: 0.8, ambiguity: 0),
+            ParsedField(key: "fan_source_top_share", value: "0.55", raw: "55%", confidence: 0.8, ambiguity: 0)
+        ], candidates: nil, warnings: nil)
+        let fpRec = try makeRecord(partial, db: fdb)
+        _ = try ScreenshotImporter.apply(db: fdb, screenshot: fpRec, screenType: "fan_data",
+                                         fields: try ScreenshotRepo(db: fdb).fields(screenshotId: fpRec.id), values: [:])
+        let afterPartial = try XCTUnwrap(FanInsightStore(db: fdb).latestAnalysis())
+        XCTAssertEqual(afterPartial.fanIndex, 12000, "单张粉丝分屏不应清空已有粉丝指数")
+        XCTAssertEqual(afterPartial.active30d, 267)
+        XCTAssertEqual(afterPartial.sourceTop, "搜索")
+        XCTAssertEqual(try XCTUnwrap(afterPartial.sourceTopShare), 0.55, accuracy: 0.0001)
+
+        // 4. 置信度计算与 AI 校准
+        let fields = [
+            ScreenshotField(id: "1", screenshotId: "s", fieldKey: "title", rawValue: "标题#话题", parsedValue: "标题#话题", normalizedNum: nil, confidence: 0.9, ambiguity: 0, issueNote: nil, confirmedValue: nil, isConfirmed: false, bboxJson: nil),
+            ScreenshotField(id: "2", screenshotId: "s", fieldKey: "plays", rawValue: "12000", parsedValue: "12000", normalizedNum: 12000, confidence: 0.9, ambiguity: 0, issueNote: nil, confirmedValue: nil, isConfirmed: false, bboxJson: nil)
+        ]
+        let conf = ScreenshotCalibration.overall(screenshotFields: fields, values: nil, screenType: "work_detail")
+        XCTAssertGreaterThan(conf, 0.3)
+        XCTAssertLessThan(conf, 0.9, "字段覆盖度低时综合置信度应下降")
+        XCTAssertEqual(ScreenshotCalibration.level(0.9), "高")
+        XCTAssertEqual(ScreenshotCalibration.level(0.75), "中")
+        XCTAssertEqual(ScreenshotCalibration.level(0.5), "低")
+
+        let json = """
+        {"screen_type":"work_detail","overall_confidence":0.94,"fields":[{"key":"plays","value":"1.3万","confidence":0.97,"reason":"图中为1.3万"},{"key":"followers_gained","value":"503","confidence":0.95},{"key":"avg_watch_time","value":"00:11","confidence":0.9},{"key":"bogus_key","value":"1"},{"bad":true}],"notes":["复核完成"]}
+        """
+        let ai = try JSONDecoder().decode(CalibrationAIResult.self, from: Data(json.utf8))
+        let outcome = ScreenshotCalibration.apply(ai: ai, currentValues: ["plays": "12000", "followers_gained": ""],
+                                                  allowedKeys: nil, fallbackScreenType: "work_detail")
+        XCTAssertEqual(outcome.fields["plays"]?.value, "13000")
+        XCTAssertEqual(outcome.fields["plays"]?.changed, true)
+        XCTAssertEqual(outcome.fields["followers_gained"]?.value, "503")
+        XCTAssertEqual(outcome.fields["avg_watch_time"]?.value, "11")
+        XCTAssertNil(outcome.fields["bogus_key"])
+        XCTAssertEqual(outcome.overallConfidence, 0.94)
+        XCTAssertEqual(outcome.changedKeys, ["plays", "followers_gained", "avg_watch_time"])
+        let calibratedGroup = outcome.applied(to: merged)
+        XCTAssertEqual(calibratedGroup.plays, "13000")
+        XCTAssertEqual(calibratedGroup.confidence, 0.94, accuracy: 0.0001)
+        plan = plan.applying(calibration: outcome, targetId: merged.id)
+        XCTAssertEqual(plan.groups.first?.plays, "13000")
+
+        do {
+            _ = try await ScreenshotCalibrationService.calibrate(ai: AIService(db: db, settings: .default),
+                                                                 screens: [CalibrationScreenInput(id: "s", screenType: "work_detail", ocrText: "播放量 1.2万")],
+                                                                 currentValues: ["plays": "12000"], targetLabel: "测试")
+            XCTFail("未配置 AI 时应拒绝校准")
+        } catch {
+            XCTAssertTrue(true)
+        }
+    }
 }

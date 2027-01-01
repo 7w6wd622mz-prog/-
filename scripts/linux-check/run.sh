@@ -25,7 +25,7 @@ echo "PARSE_OK"
   YinyuAccount/Core/Database/Migrations.swift YinyuAccount/Core/Database/SQLiteDatabase.swift YinyuAccount/Core/Database/Repositories.swift \
   YinyuAccount/Core/Services/Dedupe.swift YinyuAccount/Core/Services/StatsService.swift YinyuAccount/Core/Services/KnowledgeService.swift \
   YinyuAccount/Core/Services/GrowthService.swift YinyuAccount/Core/Services/ComparisonService.swift YinyuAccount/Core/Services/AnalysisService.swift YinyuAccount/Core/Services/PredictionService.swift YinyuAccount/Core/Services/CopyFeatureAnalyzer.swift YinyuAccount/Core/Services/CopyLibraryService.swift YinyuAccount/Core/Services/StudioService.swift \
-  YinyuAccount/Core/Services/BackupService.swift YinyuAccount/Core/Services/MetricSnapshotMerge.swift YinyuAccount/Core/Services/ScreenshotImporter.swift YinyuAccount/Core/Services/ScreenshotParser.swift YinyuAccount/Core/Services/ScreenshotBatchMerger.swift YinyuAccount/Core/Services/FanInsightStore.swift \
+  YinyuAccount/Core/Services/BackupService.swift YinyuAccount/Core/Services/MetricSnapshotMerge.swift YinyuAccount/Core/Services/ScreenshotCalibration.swift YinyuAccount/Core/Services/ScreenshotImporter.swift YinyuAccount/Core/Services/ScreenshotParser.swift YinyuAccount/Core/Services/ScreenshotBatchMerger.swift YinyuAccount/Core/Services/FanInsightStore.swift \
   "$TMP/AIClient.swift" YinyuAccount/Integrations/AI/PromptTemplates.swift
 echo "TYPECHECK_OK"
 
@@ -34,7 +34,7 @@ echo "TYPECHECK_OK"
   YinyuAccount/Core/Database/Migrations.swift YinyuAccount/Core/Database/SQLiteDatabase.swift YinyuAccount/Core/Database/Repositories.swift \
   YinyuAccount/Core/Services/Dedupe.swift YinyuAccount/Core/Services/StatsService.swift YinyuAccount/Core/Services/KnowledgeService.swift \
   YinyuAccount/Core/Services/GrowthService.swift YinyuAccount/Core/Services/ComparisonService.swift YinyuAccount/Core/Services/AnalysisService.swift YinyuAccount/Core/Services/PredictionService.swift YinyuAccount/Core/Services/CopyFeatureAnalyzer.swift YinyuAccount/Core/Services/CopyLibraryService.swift YinyuAccount/Core/Services/StudioService.swift \
-  YinyuAccount/Core/Services/BackupService.swift YinyuAccount/Core/Services/MetricSnapshotMerge.swift YinyuAccount/Core/Services/ScreenshotImporter.swift YinyuAccount/Core/Services/ScreenshotParser.swift YinyuAccount/Core/Services/ScreenshotBatchMerger.swift YinyuAccount/Core/Services/FanInsightStore.swift \
+  YinyuAccount/Core/Services/BackupService.swift YinyuAccount/Core/Services/MetricSnapshotMerge.swift YinyuAccount/Core/Services/ScreenshotCalibration.swift YinyuAccount/Core/Services/ScreenshotImporter.swift YinyuAccount/Core/Services/ScreenshotParser.swift YinyuAccount/Core/Services/ScreenshotBatchMerger.swift YinyuAccount/Core/Services/FanInsightStore.swift \
   "$TMP/AIClient.swift" YinyuAccount/Integrations/AI/PromptTemplates.swift \
   scripts/linux-check/TestMain.swift -o "$TMP/runlogic"
 "$TMP/runlogic"

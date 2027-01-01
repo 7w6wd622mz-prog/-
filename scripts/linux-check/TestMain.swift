@@ -136,6 +136,28 @@ struct TestMain {
         pv(r, key).flatMap { ScreenshotParser.parseNumber($0) }
     }
 
+    static func fieldMap(_ r: ScreenshotParseResult) -> [String: String] {
+        var m: [String: String] = [:]
+        for f in r.fields {
+            if let v = f.value, !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                m[f.key] = v
+            }
+        }
+        return m
+    }
+
+    static func confMap(_ r: ScreenshotParseResult) -> [String: Double] {
+        var m: [String: Double] = [:]
+        for f in r.fields { m[f.key] = f.confidence }
+        return m
+    }
+
+    static func sf(_ key: String, _ value: String, _ conf: Double, _ amb: Int = 0) -> ScreenshotField {
+        ScreenshotField(id: ID.new(), screenshotId: "s", fieldKey: key, rawValue: value, parsedValue: value,
+                        normalizedNum: ScreenshotParser.parseNumber(value), confidence: conf, ambiguity: amb,
+                        issueNote: nil, confirmedValue: nil, isConfirmed: false, bboxJson: nil)
+    }
+
     static func screenshotRow(_ db: SQLiteDatabase, type: String, result: ScreenshotParseResult) throws -> ScreenshotRecord {
         let record = ScreenshotRecord(id: ID.new(), fileName: "t.jpg", localPath: "Screenshots/t.jpg", fileSha256: ID.new(),
                                       screenType: type, importedAt: Date(), ocrStatus: "success", ocrText: nil,
@@ -728,6 +750,283 @@ struct TestMain {
             } else {
                 check(false, "合并落库：作品 id", "missing")
             }
+
+
+            // MARK: v2.2 单作品三屏解析 / 跨屏合并 / 粉丝多图 / 置信度 / AI 校准
+
+            // A) 单作品数据分屏：平均播放时长、涨粉、脱粉在其它两屏里
+            let wdScreen2: [OCRBlock] = [
+                blk("平均播放时长", 0.08, 0.60, 0.2), blk("11.4秒", 0.08, 0.575, 0.11),
+                blk("涨粉数", 0.40, 0.60, 0.12), blk("503", 0.40, 0.575, 0.07),
+                blk("观众分析", 0.42, 0.90, 0.16)
+            ]
+            let wd2 = ScreenshotParser.parse(blocks: wdScreen2)
+            check(wd2.screenType == "work_detail", "三屏解析：无标题分屏仍判定单作品", "type=\(wd2.screenType)")
+            check(abs((pnum(wd2, "avg_watch_time") ?? -1) - 11.4) < 0.001, "三屏解析：平均播放时长(秒)", "avg=\(pv(wd2, "avg_watch_time") ?? "nil")")
+            check(pnum(wd2, "followers_gained") == 503, "三屏解析：涨粉数", "gained=\(pv(wd2, "followers_gained") ?? "nil")")
+            let wdScreen3: [OCRBlock] = [
+                blk("作品数据详情", 0.36, 0.93, 0.28),
+                blk("涨粉率", 0.08, 0.64, 0.1), blk("0.42%", 0.08, 0.615, 0.08),
+                blk("脱粉数", 0.40, 0.64, 0.12), blk("1", 0.40, 0.615, 0.03),
+                blk("平均播放时长", 0.08, 0.56, 0.2), blk("00:11", 0.08, 0.535, 0.08),
+                blk("涨粉数", 0.40, 0.56, 0.12), blk("503", 0.40, 0.535, 0.07)
+            ]
+            let wd3 = ScreenshotParser.parse(blocks: wdScreen3)
+            check(wd3.screenType == "work_detail" && pnum(wd3, "followers_lost") == 1, "三屏解析：脱粉数", "type=\(wd3.screenType) lost=\(pv(wd3, "followers_lost") ?? "nil")")
+            check(pnum(wd3, "followers_gained") == 503, "三屏解析：涨粉率不会误当涨粉数", "gained=\(pv(wd3, "followers_gained") ?? "nil")")
+            check(abs((pnum(wd3, "avg_watch_time") ?? -1) - 11) < 0.001, "三屏解析：平均播放时长 mm:ss 转秒", "avg=\(pv(wd3, "avg_watch_time") ?? "nil")")
+            check(ScreenshotParser.parseDurationSeconds("01:12") == 72 && ScreenshotParser.parseDurationSeconds("11.4s") == 11.4 && ScreenshotParser.parseDurationSeconds("9") == 9, "时长解析：多种写法")
+
+            // B) 三张截图合并为同一条作品（第 2/3 张没有标题，也能归到唯一作品）并补齐 9 项指标
+            let t1 = ScreenshotBatchMerger.Input(screenshotId: "t1", screenType: "work_detail",
+                                                 values: fieldMap(wd), fieldConfidences: confMap(wd))
+            let t2 = ScreenshotBatchMerger.Input(screenshotId: "t2", screenType: "work_detail",
+                                                 values: fieldMap(wd2), fieldConfidences: confMap(wd2))
+            let t3 = ScreenshotBatchMerger.Input(screenshotId: "t3", screenType: "work_detail",
+                                                 values: fieldMap(wd3), fieldConfidences: confMap(wd3))
+            let plan3 = ScreenshotBatchMerger.plan(inputs: [t2, t3, t1])
+            check(plan3.groups.count == 1 && plan3.canMerge && plan3.mergedScreenshotIds.count == 3, "三图合并：无标题分屏归到同一作品", "groups=\(plan3.groups.count) merged=\(plan3.mergedScreenshotIds.count)")
+            if let g = plan3.groups.first {
+                check(g.title == "别跑姐姐#声控男友#氛围感配音#极品青受" && g.sourceScreenshotIds.count == 3, "三图合并：标题与三张来源", "title=\(g.title) src=\(g.sourceScreenshotIds)")
+                check(g.plays == "12000" && g.followersGained == "503" && g.followersLost == "1" && abs((ScreenshotParser.parseDurationSeconds(g.avgWatchTime) ?? 0) - 11.4) < 0.001, "三图合并：平均播放/涨粉/脱粉补齐", "avg=\(g.avgWatchTime) gained=\(g.followersGained) lost=\(g.followersLost)")
+                check(g.missingMetricLabels.isEmpty && g.metricPairs.count == 9, "三图合并：9 项指标齐全", "missing=\(g.missingMetricLabels)")
+                check(g.confidence > 0.6 && g.confidence <= 0.99 && g.coverage == 1.0, "三图合并：综合置信度与完整度", "conf=\(g.confidence) cov=\(g.coverage)")
+                check((g.fieldConfidences["plays"] ?? 0) > 0.8, "三图合并：保留字段级置信度", "playsConf=\(g.fieldConfidences["plays"] ?? -1)")
+            }
+
+            // C) 三图落库：快照 9 项齐全、置信度写入、截图全部确认并关联同一作品
+            let tpath = "/tmp/yinyu-linux-check-three.sqlite"
+            try? FileManager.default.removeItem(atPath: tpath)
+            let tdb = try SQLiteDatabase(path: tpath)
+            try Migrations.migrate(tdb)
+            let tr1 = try screenshotRow(tdb, type: "work_detail", result: wd)
+            let tr2 = try screenshotRow(tdb, type: "work_detail", result: wd2)
+            let tr3 = try screenshotRow(tdb, type: "work_detail", result: wd3)
+            let planTDb = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: tr1.id, screenType: "work_detail", values: fieldMap(wd), fieldConfidences: confMap(wd)),
+                ScreenshotBatchMerger.Input(screenshotId: tr2.id, screenType: "work_detail", values: fieldMap(wd2), fieldConfidences: confMap(wd2)),
+                ScreenshotBatchMerger.Input(screenshotId: tr3.id, screenType: "work_detail", values: fieldMap(wd3), fieldConfidences: confMap(wd3))
+            ])
+            let resTDb = try ScreenshotImporter.applyMergedPlan(db: tdb, plan: planTDb)
+            check(resTDb.created == 1 && resTDb.workIds.count == 1, "三图落库：新增 1 条作品", resTDb.message)
+            if let wid = resTDb.workIds.first, let g = planTDb.groups.first {
+                let snap = try SnapshotRepo(db: tdb).current(workId: wid)
+                check(snap?.plays == 12000 && snap?.likes == 304 && snap?.comments == 60 && snap?.shares == 183 && snap?.collects == 52, "三图落库：流量指标齐全", "plays=\(snap?.plays ?? -1)")
+                check(snap?.followersGained == 503 && snap?.followersLost == 1, "三图落库：涨粉/脱粉填入", "gained=\(snap?.followersGained ?? -1) lost=\(snap?.followersLost ?? -1)")
+                check(abs((snap?.avgWatchSec ?? 0) - 11.4) < 0.001 && abs((snap?.completionRate ?? 0) - 0.0912) < 0.0001, "三图落库：平均播放/完播率填入", "avg=\(snap?.avgWatchSec ?? -1) comp=\(snap?.completionRate ?? -1)")
+                check(abs((snap?.fieldConfidence ?? 0) - g.confidence) < 0.0001 && (snap?.fieldConfidence ?? 0) > 0.6, "三图落库：快照写入综合置信度", "conf=\(snap?.fieldConfidence ?? -1)")
+                let shotRows = try tdb.query("SELECT review_status, linked_work_id FROM screenshots WHERE id IN (?, ?, ?)", [tr1.id, tr2.id, tr3.id])
+                check(shotRows.count == 3 && shotRows.allSatisfy { ($0.string("review_status") ?? "") == "confirmed" && $0.string("linked_work_id") == wid }, "三图落库：三张截图确认并关联作品", "rows=\(shotRows.count)")
+            }
+
+            // D) 多作品时无标题分屏无法唯一判断，不强行合并
+            let otherDetail = ScreenshotBatchMerger.Input(screenshotId: "o1", screenType: "work_detail", values: [
+                "title": "另一条作品#声控男友", "publish_time": "2026-12-29 20:00", "plays": "8000"
+            ])
+            let planAmbig = ScreenshotBatchMerger.plan(inputs: [t1, otherDetail, t2])
+            check(planAmbig.groups.count == 2 && planAmbig.otherScreenshotIds.contains("t2"), "三图合并：多作品时无标题分屏不误合并", "other=\(planAmbig.otherScreenshotIds)")
+            if let g1 = planAmbig.groups.first(where: { $0.title.hasPrefix("别跑") }) {
+                check(g1.avgWatchTime.isEmpty && g1.sourceScreenshotIds == ["t1"], "三图合并：多作品时不串数据", "avg=\(g1.avgWatchTime) src=\(g1.sourceScreenshotIds)")
+            } else {
+                check(false, "三图合并：多作品时不串数据", "missing")
+            }
+
+            // E) 单张导入缺标题：按发布时间唯一匹配已有作品；并写入置信度
+            let epath = "/tmp/yinyu-linux-check-aptitle.sqlite"
+            try? FileManager.default.removeItem(atPath: epath)
+            let edb2 = try SQLiteDatabase(path: epath)
+            try Migrations.migrate(edb2)
+            let e1 = try screenshotRow(edb2, type: "work_detail", result: wd)
+            let eImp1 = try ScreenshotImporter.apply(db: edb2, screenshot: e1, screenType: "work_detail",
+                                                     fields: try ScreenshotRepo(db: edb2).fields(screenshotId: e1.id), values: [:])
+            let e2Result = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+                ParsedField(key: "publish_time", value: "2026-12-30 21:19", raw: "2026-12-30 21:19 发布", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "avg_watch_time", value: "11.4", raw: "11.4秒", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "followers_gained", value: "503", raw: "503", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil)
+            ], candidates: nil, warnings: nil)
+            let e2 = try screenshotRow(edb2, type: "work_detail", result: e2Result)
+            let eImp2 = try ScreenshotImporter.apply(db: edb2, screenshot: e2, screenType: "work_detail",
+                                                     fields: try ScreenshotRepo(db: edb2).fields(screenshotId: e2.id), values: [:])
+            check(eImp1.workId != nil && eImp1.workId == eImp2.workId, "分屏单张：无标题屏按发布时间并入已有作品", "id1=\(eImp1.workId ?? "nil") id2=\(eImp2.workId ?? "nil")")
+            if let wid = eImp1.workId {
+                let esnap = try SnapshotRepo(db: edb2).current(workId: wid)
+                check(esnap?.plays == 12000 && esnap?.followersGained == 503 && abs((esnap?.avgWatchSec ?? 0) - 11.4) < 0.001, "分屏单张：保留播放并补齐平均播放/涨粉", "plays=\(esnap?.plays ?? -1) avg=\(esnap?.avgWatchSec ?? -1) gained=\(esnap?.followersGained ?? -1)")
+                check((esnap?.fieldConfidence ?? 0) > 0.5 && (esnap?.fieldConfidence ?? 0) < 0.99, "分屏单张：快照有可见置信度", "conf=\(esnap?.fieldConfidence ?? -1)")
+            }
+
+            // F) 粉丝多图：粉丝分析基础数据 + 关注来源两屏合并
+            let fanScreenB: [OCRBlock] = [
+                blk("关注来源", 0.06, 0.50, 0.12),
+                blk("你的粉丝关注来源通过视频推荐的方式增长显著，通过视频详情页的方式下降明显。", 0.08, 0.46, 0.84),
+                blk("视频推荐", 0.06, 0.40, 0.16), blk("76.7%", 0.45, 0.40, 0.1), blk("+228.6%", 0.82, 0.40, 0.12)
+            ]
+            let fdB = ScreenshotParser.parse(blocks: fanScreenB)
+            check(fdB.screenType == "fan_data" && pv(fdB, "fan_source_top") == "视频推荐" && (pv(fdB, "fan_source_summary") ?? "").contains("视频详情页"), "粉丝分屏：关注来源屏类型与字段", "type=\(fdB.screenType) top=\(pv(fdB, "fan_source_top") ?? "nil")")
+            let fanAIn = ScreenshotBatchMerger.Input(screenshotId: "fa", screenType: "fan_data", values: fieldMap(fd), fieldConfidences: confMap(fd))
+            let fanBIn = ScreenshotBatchMerger.Input(screenshotId: "fb", screenType: "fan_data", values: fieldMap(fdB), fieldConfidences: confMap(fdB))
+            let fanPlan = ScreenshotBatchMerger.plan(inputs: [fanAIn, fanBIn])
+            check(fanPlan.canMerge && fanPlan.groups.isEmpty && fanPlan.fanGroups.count == 1, "粉丝多图：两屏粉丝分析合并为一组", "fanGroups=\(fanPlan.fanGroups.count) merged=\(fanPlan.mergedScreenshotIds.count)")
+            if let fg = fanPlan.fanGroups.first {
+                check(fg.screenType == "fan_data" && fg.values["fan_index"] == "12000" && fg.values["fan_source_top"] == "视频推荐", "粉丝多图：基础数据与关注来源互补", "idx=\(fg.values["fan_index"] ?? "nil") top=\(fg.values["fan_source_top"] ?? "nil")")
+                check(fg.sourceScreenshotIds.count == 2 && fg.missingLabels.isEmpty && fg.confidence > 0.7, "粉丝多图：来源/完整度/置信度", "src=\(fg.sourceScreenshotIds.count) missing=\(fg.missingLabels) conf=\(fg.confidence)")
+            }
+            let fpath = "/tmp/yinyu-linux-check-fanmerge.sqlite"
+            try? FileManager.default.removeItem(atPath: fpath)
+            let fdb2 = try SQLiteDatabase(path: fpath)
+            try Migrations.migrate(fdb2)
+            let frA = try screenshotRow(fdb2, type: "fan_data", result: fd)
+            let frB = try screenshotRow(fdb2, type: "fan_data", result: fdB)
+            let fanPlanDb = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: frA.id, screenType: "fan_data", values: fieldMap(fd), fieldConfidences: confMap(fd)),
+                ScreenshotBatchMerger.Input(screenshotId: frB.id, screenType: "fan_data", values: fieldMap(fdB), fieldConfidences: confMap(fdB))
+            ])
+            let fanRes = try ScreenshotImporter.applyMergedPlan(db: fdb2, plan: fanPlanDb)
+            check(fanRes.message.contains("粉丝分析") && fanRes.message.contains("置信度"), "粉丝多图落库：提示合并与置信度", fanRes.message)
+            let mergedAnalysis = FanInsightStore(db: fdb2).latestAnalysis()
+            check(mergedAnalysis?.fanIndex == 12000 && mergedAnalysis?.active30d == 267 && mergedAnalysis?.sourceTop == "视频推荐", "粉丝多图落库：两屏字段都在", "idx=\(mergedAnalysis?.fanIndex ?? -1) top=\(mergedAnalysis?.sourceTop ?? "nil")")
+            check(mergedAnalysis?.confidence != nil && (mergedAnalysis?.confidence ?? 0) > 0.7 && mergedAnalysis?.sourceScreenshotIds?.count == 2, "粉丝多图落库：保存置信度与来源", "conf=\(mergedAnalysis?.confidence ?? -1) src=\(mergedAnalysis?.sourceScreenshotIds?.count ?? -1)")
+            // 单张粉丝分屏再次导入：不覆盖已有其它字段
+            let fOnlyB = ScreenshotParseResult(schemaVersion: 1, screenType: "fan_data", fields: [
+                ParsedField(key: "fan_source_top", value: "搜索", raw: "搜索", confidence: 0.8, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "fan_source_top_share", value: "0.55", raw: "55%", confidence: 0.8, ambiguity: 0, note: nil, bbox: nil)
+            ], candidates: nil, warnings: nil)
+            let frB2 = try screenshotRow(fdb2, type: "fan_data", result: fOnlyB)
+            _ = try ScreenshotImporter.apply(db: fdb2, screenshot: frB2, screenType: "fan_data",
+                                             fields: try ScreenshotRepo(db: fdb2).fields(screenshotId: frB2.id), values: [:])
+            let afterPartial = FanInsightStore(db: fdb2).latestAnalysis()
+            check(afterPartial?.fanIndex == 12000 && afterPartial?.active30d == 267 && afterPartial?.sourceTop == "搜索" && abs((afterPartial?.sourceTopShare ?? 0) - 0.55) < 0.0001, "粉丝单张：只更新本屏字段不清空既有数据", "idx=\(afterPartial?.fanIndex ?? -1) top=\(afterPartial?.sourceTop ?? "nil")")
+
+            // G) 粉丝画像多图（性别年龄屏 + 只有城市屏）
+            let cityScreen: [OCRBlock] = [
+                blk("城市", 0.06, 0.50, 0.08), blk("广东粉丝人数最多", 0.06, 0.47, 0.24),
+                blk("广东", 0.12, 0.30, 0.08), blk("山东", 0.24, 0.30, 0.08), blk("江苏", 0.36, 0.30, 0.08)
+            ]
+            let cityR = ScreenshotParser.parse(blocks: cityScreen)
+            check(cityR.screenType == "fan_portrait" && pv(cityR, "fan_city_top") == "广东" && pv(cityR, "fan_city_list") == "广东/山东/江苏", "粉丝分屏：只有城市屏仍判定粉丝画像", "type=\(cityR.screenType) top=\(pv(cityR, "fan_city_top") ?? "nil")")
+            let portraitPartial = ScreenshotParseResult(schemaVersion: 1, screenType: "fan_portrait",
+                                                        fields: fp.fields.filter { !$0.key.hasPrefix("fan_city") },
+                                                        candidates: nil, warnings: nil)
+            let portraitPlan = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: "pa", screenType: "fan_portrait", values: fieldMap(portraitPartial), fieldConfidences: confMap(portraitPartial)),
+                ScreenshotBatchMerger.Input(screenshotId: "pb", screenType: "fan_portrait", values: fieldMap(cityR), fieldConfidences: confMap(cityR))
+            ])
+            check(portraitPlan.canMerge && portraitPlan.fanGroups.count == 1 && portraitPlan.fanGroups[0].screenType == "fan_portrait", "粉丝画像多图：两屏合并为一组")
+            if let pg = portraitPlan.fanGroups.first {
+                check(pg.values["fan_gender_male"] != nil && pg.values["fan_city_list"] == "广东/山东/江苏", "粉丝画像多图：性别与城市互补", "male=\(pg.values["fan_gender_male"] ?? "nil") city=\(pg.values["fan_city_list"] ?? "nil")")
+            }
+            let ppath = "/tmp/yinyu-linux-check-portraitmerge.sqlite"
+            try? FileManager.default.removeItem(atPath: ppath)
+            let pdb2 = try SQLiteDatabase(path: ppath)
+            try Migrations.migrate(pdb2)
+            let prA = try screenshotRow(pdb2, type: "fan_portrait", result: portraitPartial)
+            let prB = try screenshotRow(pdb2, type: "fan_portrait", result: cityR)
+            let pPlanDb = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: prA.id, screenType: "fan_portrait", values: fieldMap(portraitPartial), fieldConfidences: confMap(portraitPartial)),
+                ScreenshotBatchMerger.Input(screenshotId: prB.id, screenType: "fan_portrait", values: fieldMap(cityR), fieldConfidences: confMap(cityR))
+            ])
+            _ = try ScreenshotImporter.applyMergedPlan(db: pdb2, plan: pPlanDb)
+            let mergedPortrait = FanInsightStore(db: pdb2).latestPortrait()
+            check(abs((mergedPortrait?.genderMale ?? 0) - 0.27) < 0.0001 && mergedPortrait?.cityList.count == 3 && (mergedPortrait?.confidence ?? 0) > 0.7, "粉丝画像多图落库：性别与城市都在", "male=\(mergedPortrait?.genderMale ?? -1) city=\(mergedPortrait?.cityList ?? []) conf=\(mergedPortrait?.confidence ?? -1)")
+
+            // H) 粉丝兴趣多图（兴趣分布屏 + 常搜词屏）
+            let searchScreen: [OCRBlock] = [
+                blk("全部粉丝常搜的词", 0.06, 0.60, 0.3),
+                blk("民国风", 0.06, 0.56, 0.12), blk("568", 0.06, 0.53, 0.08),
+                blk("少帅", 0.06, 0.50, 0.08), blk("478", 0.06, 0.47, 0.08)
+            ]
+            let searchR = ScreenshotParser.parse(blocks: searchScreen)
+            check(searchR.screenType == "fan_interest" && pv(searchR, "fan_search_1") == "民国风 568", "粉丝分屏：常搜词屏解析", "type=\(searchR.screenType) s1=\(pv(searchR, "fan_search_1") ?? "nil")")
+            let interestPlan = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: "ia", screenType: "fan_interest", values: fieldMap(fi), fieldConfidences: confMap(fi)),
+                ScreenshotBatchMerger.Input(screenshotId: "ib", screenType: "fan_interest", values: fieldMap(searchR), fieldConfidences: confMap(searchR))
+            ])
+            check(interestPlan.canMerge && interestPlan.fanGroups.count == 1 && interestPlan.fanGroups[0].screenType == "fan_interest", "粉丝兴趣多图：两屏合并为一组")
+            if let ig = interestPlan.fanGroups.first {
+                check(ig.values["fan_interest_top"] == "随拍" && ig.values["fan_search_1"] == "民国风 568", "粉丝兴趣多图：兴趣分布与常搜词互补", "top=\(ig.values["fan_interest_top"] ?? "nil") s1=\(ig.values["fan_search_1"] ?? "nil")")
+            }
+            let ipath = "/tmp/yinyu-linux-check-interestmerge.sqlite"
+            try? FileManager.default.removeItem(atPath: ipath)
+            let idb2 = try SQLiteDatabase(path: ipath)
+            try Migrations.migrate(idb2)
+            let irA = try screenshotRow(idb2, type: "fan_interest", result: fi)
+            let irB = try screenshotRow(idb2, type: "fan_interest", result: searchR)
+            let iPlanDb = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: irA.id, screenType: "fan_interest", values: fieldMap(fi), fieldConfidences: confMap(fi)),
+                ScreenshotBatchMerger.Input(screenshotId: irB.id, screenType: "fan_interest", values: fieldMap(searchR), fieldConfidences: confMap(searchR))
+            ])
+            _ = try ScreenshotImporter.applyMergedPlan(db: idb2, plan: iPlanDb)
+            let mergedInterest = FanInsightStore(db: idb2).latestInterest()
+            check(mergedInterest?.top == "随拍" && mergedInterest?.list.count == 7 && mergedInterest?.searches.contains("民国风 568") == true, "粉丝兴趣多图落库：分布与常搜词都在", "top=\(mergedInterest?.top ?? "nil") searches=\(mergedInterest?.searches ?? [])")
+
+            // I) 置信度计算与等级
+            let allReqKeys = ["title", "publish_time", "plays", "likes", "comments", "shares", "collects", "completion_rate", "avg_watch_time", "followers_gained", "followers_lost"]
+            let fullFields = allReqKeys.enumerated().map { sf($0.element, $0.element == "title" ? "标题#话题" : ($0.element == "publish_time" ? "2026-12-30 21:19" : "1"), 0.9) }
+            let fullConf = ScreenshotCalibration.overall(screenshotFields: fullFields, values: nil, screenType: "work_detail")
+            check(abs(fullConf - 0.9) < 0.02, "置信度：字段齐全且高置信时接近字段均值", "conf=\(fullConf)")
+            let halfFields = Array(fullFields.prefix(4))
+            let halfConf = ScreenshotCalibration.overall(screenshotFields: halfFields, values: nil, screenType: "work_detail")
+            check(halfConf < fullConf && halfConf > 0.4, "置信度：缺字段完整度下降拉低综合置信度", "half=\(halfConf)")
+            let emptyConf = ScreenshotCalibration.overall(screenshotFields: [], values: nil, screenType: "work_detail")
+            check(emptyConf == 0, "置信度：无字段时为 0")
+            check(ScreenshotCalibration.level(0.92) == "高" && ScreenshotCalibration.level(0.78) == "中" && ScreenshotCalibration.level(0.5) == "低", "置信度：高/中/低等级")
+            var manualFields: [ScreenshotField] = []
+            for key in allReqKeys {
+                if key == "followers_gained" {
+                    manualFields.append(sf(key, "", 0, 2))
+                } else {
+                    manualFields.append(sf(key, key == "title" ? "标题#话题" : (key == "publish_time" ? "2026-12-30 21:19" : "1"), 0.86))
+                }
+            }
+            let noFillConf = ScreenshotCalibration.overall(screenshotFields: manualFields, values: nil, screenType: "work_detail")
+            let manualFilled = ScreenshotCalibration.overall(screenshotFields: manualFields, values: ["followers_gained": "503"], screenType: "work_detail")
+            check(manualFilled > noFillConf && manualFilled > 0.8, "置信度：手动补填缺失字段按高置信计入", "noFill=\(noFillConf) filled=\(manualFilled)")
+
+            // J) AI 校准：修正值、补齐缺失、排除未知 key、规范化百分比与时长
+            let calJSON = """
+            {"screen_type":"work_detail","overall_confidence":0.93,"fields":[{"key":"plays","value":"1.3万","confidence":"0.97","reason":"图中为1.3万"},{"key":"followers_gained","value":"503","confidence":0.95},{"key":"avg_watch_time","value":"00:11","confidence":0.9},{"key":"completion_rate","value":"9.12%","confidence":0.92},{"key":"unknown_key","value":"1"},{"key":"title","value":""},{"bad":true}],"notes":"脱粉数清晰"}
+            """
+            let calAI = try JSONDecoder().decode(CalibrationAIResult.self, from: Data(calJSON.utf8))
+            check(calAI.screenType == "work_detail" && calAI.overallConfidence == 0.93 && calAI.fields.count == 6 && calAI.notes == ["脱粉数清晰"], "AI校准解码：宽松解码与坏条目跳过", "fields=\(calAI.fields.count) overall=\(calAI.overallConfidence ?? -1)")
+            let calCurrent = ["title": "别跑姐姐#声控男友", "plays": "12000", "followers_gained": "", "avg_watch_time": "", "completion_rate": "0.0912"]
+            let calOut = ScreenshotCalibration.apply(ai: calAI, currentValues: calCurrent, allowedKeys: nil, fallbackScreenType: "work_detail")
+            check(calOut.fields["plays"]?.value == "13000" && calOut.fields["plays"]?.changed == true && calOut.fields["plays"]?.previousValue == "12000", "AI校准：修正数值并记录原值", "plays=\(calOut.fields["plays"]?.value ?? "nil")")
+            check(calOut.fields["followers_gained"]?.value == "503" && calOut.fields["followers_gained"]?.previousValue == nil && calOut.fields["followers_gained"]?.changed == true, "AI校准：补齐本地缺失字段", "gained=\(calOut.fields["followers_gained"]?.value ?? "nil")")
+            let calAvg = calOut.fields["avg_watch_time"]?.value ?? ""
+            let calComp = Double(calOut.fields["completion_rate"]?.value ?? "") ?? -1
+            check(calAvg == "11" && abs(calComp - 0.0912) < 0.0001, "AI校准：时长与百分比规范化", "avg=\(calAvg) comp=\(calComp)")
+            check(calOut.fields["unknown_key"] == nil && calOut.fields["title"] == nil && calOut.fields.count == 4, "AI校准：未知 key/空值被忽略", "fields=\(calOut.fields.count)")
+            check(calOut.overallConfidence == 0.93 && calOut.changedKeys == ["plays", "followers_gained", "avg_watch_time"] && calOut.filledCount == 2 && calOut.notes.contains("脱粉数清晰"), "AI校准：整体置信度与更新列表", "changed=\(calOut.changedKeys) filled=\(calOut.filledCount)")
+            // 校准结果应用到合并组
+            if let g = plan3.groups.first {
+                let calibrated = calOut.applied(to: g)
+                check(calibrated.plays == "13000" && calibrated.followersGained == "503" && abs((ScreenshotParser.parseDurationSeconds(calibrated.avgWatchTime) ?? 0) - 11) < 0.001, "AI校准：合并组应用修正值", "plays=\(calibrated.plays) gained=\(calibrated.followersGained) avg=\(calibrated.avgWatchTime)")
+                check(abs(calibrated.confidence - 0.93) < 0.0001, "AI校准：整体置信度替换组置信度", "conf=\(calibrated.confidence)")
+                let appliedPlan = plan3.applying(calibration: calOut, targetId: g.id)
+                check(appliedPlan.groups.first?.plays == "13000" && appliedPlan.groups.first?.confidence == 0.93, "AI校准：Plan 应用后用于展示与保存")
+            }
+            // 提示词只包含 OCR 文字与字段，不含原图
+            let promptInput = CalibrationScreenInput(id: "p1", screenType: "work_detail", ocrText: "平均播放时长 11.4秒 涨粉数 503", values: ["avg_watch_time": "11.4"], confidences: ["avg_watch_time": 0.86])
+            let promptText = ScreenshotCalibration.buildUserPrompt(screens: [promptInput], currentValues: ["avg_watch_time": "11.4"], confidences: ["avg_watch_time": 0.86], allowedKeys: ScreenshotBatchMerger.workAllowedKeys, targetLabel: "作品《测试》")
+            check(promptText.contains("平均播放时长 11.4秒 涨粉数 503") && promptText.contains("avg_watch_time") && promptText.contains("不包含原图"), "AI校准提示词：只含 OCR 文字与字段")
+            check(PromptTemplates.screenshotCalibrationSystem.contains("avg_watch_time") && PromptTemplates.screenshotCalibrationSystem.contains("followers_gained") && PromptTemplates.screenshotCalibrationSystem.contains("followers_lost") && PromptTemplates.screenshotCalibrationSystem.contains("overall_confidence"), "AI校准提示词：要求复核三项指标并给出整体置信度")
+            // 未配置 AI 时拒绝校准且不产生结果
+            do {
+                _ = try await ScreenshotCalibrationService.calibrate(ai: AIService(db: tdb, settings: .default), screens: [promptInput], currentValues: ["avg_watch_time": "11.4"], targetLabel: "测试")
+                check(false, "AI校准：未配置 AI 时拒绝", "不应成功")
+            } catch {
+                check(true, "AI校准：未配置 AI 时拒绝", "\(error.localizedDescription)")
+            }
+
+            // K) 粉丝洞察非破坏性合并（纯函数）
+            let baseA = FanAnalysisInsight(capturedAt: Date(), screenshotId: "s1", fanIndex: 12000, fanIndexChange7d: nil, active30d: 267, activeChange7d: nil, netGain30d: 6, netGain7d: nil, unfollow30d: 191, unfollow7d: nil, revisit30d: 169, revisit7d: nil, sourceTop: nil, sourceTopShare: nil, sourceTopChange: nil, sourceSummary: nil)
+            let incA = FanAnalysisInsight(capturedAt: Date(), screenshotId: "s2", fanIndex: nil, fanIndexChange7d: nil, active30d: nil, activeChange7d: nil, netGain30d: nil, netGain7d: nil, unfollow30d: nil, unfollow7d: nil, revisit30d: nil, revisit7d: nil, sourceTop: "视频推荐", sourceTopShare: 0.767, sourceTopChange: "+228.6%", sourceSummary: "结论")
+            let mergedA = FanInsightMerger.mergeAnalysis(base: baseA, incoming: incA)
+            check(mergedA.fanIndex == 12000 && mergedA.active30d == 267 && mergedA.sourceTop == "视频推荐" && mergedA.netGain30d == 6, "粉丝合并：旧字段保留/新字段补齐", "idx=\(mergedA.fanIndex ?? -1) top=\(mergedA.sourceTop ?? "nil")")
+            check(mergedA.sourceScreenshotIds == ["s1", "s2"], "粉丝合并：来源截图去重合并", "ids=\(mergedA.sourceScreenshotIds ?? [])")
+
+            // L) 作品分析里新增字段的 key 字典
+            check(OCRService.fieldLabel("avg_watch_time") == "平均播放时长(秒)" && OCRService.fieldLabel("followers_gained") == "涨粉数" && OCRService.fieldLabel("followers_lost") == "脱粉数", "字段字典：三项指标中文标签")
+            check(OCRService.requiredKeys(for: "work_detail").contains("avg_watch_time") && OCRService.requiredKeys(for: "work_detail").contains("followers_gained") && OCRService.requiredKeys(for: "work_detail").contains("followers_lost"), "字段字典：单作品初始就要求三项指标")
 
             // 7) 合并逻辑：本地字段优先，AI 只补缺
             let localOnly = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil)], candidates: nil, warnings: nil)

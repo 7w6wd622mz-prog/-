@@ -19,6 +19,10 @@ struct FanAnalysisInsight: Codable, Equatable {
     var sourceTopShare: Double?
     var sourceTopChange: String?
     var sourceSummary: String?
+    /// 截图识别 / AI 校准后的综合置信度（0~1），旧数据为 nil
+    var confidence: Double? = nil
+    /// 参与合并的截图 id（多张截图分析同一类粉丝数据时保留来源）
+    var sourceScreenshotIds: [String]? = nil
 }
 
 struct FanPortraitInsight: Codable, Equatable {
@@ -31,6 +35,8 @@ struct FanPortraitInsight: Codable, Equatable {
     var cityTop: String?
     var cityList: [String]
     var conclusion: String?
+    var confidence: Double? = nil
+    var sourceScreenshotIds: [String]? = nil
 }
 
 struct FanInterestInsight: Codable, Equatable {
@@ -40,6 +46,78 @@ struct FanInterestInsight: Codable, Equatable {
     var list: [String]
     var searches: [String]
     var conclusion: String?
+    var confidence: Double? = nil
+    var sourceScreenshotIds: [String]? = nil
+}
+
+/// 粉丝数据非破坏性合并：新截图只有部分字段时保留已有值，多张截图互补。
+enum FanInsightMerger {
+
+    private static func mergedIds(_ base: [String]?, _ incoming: [String]?, fallbackBase: String?, fallbackIncoming: String?) -> [String]? {
+        var out: [String] = []
+        for arr in [base ?? [], incoming ?? []] {
+            for s in arr where !s.isEmpty && !out.contains(s) { out.append(s) }
+        }
+        for f in [fallbackBase, fallbackIncoming] {
+            if let f = f, !f.isEmpty, !out.contains(f) { out.append(f) }
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    static func mergeAnalysis(base: FanAnalysisInsight?, incoming: FanAnalysisInsight) -> FanAnalysisInsight {
+        guard let b = base else { return incoming }
+        var out = incoming
+        out.fanIndex = incoming.fanIndex ?? b.fanIndex
+        out.fanIndexChange7d = incoming.fanIndexChange7d ?? b.fanIndexChange7d
+        out.active30d = incoming.active30d ?? b.active30d
+        out.activeChange7d = incoming.activeChange7d ?? b.activeChange7d
+        out.netGain30d = incoming.netGain30d ?? b.netGain30d
+        out.netGain7d = incoming.netGain7d ?? b.netGain7d
+        out.unfollow30d = incoming.unfollow30d ?? b.unfollow30d
+        out.unfollow7d = incoming.unfollow7d ?? b.unfollow7d
+        out.revisit30d = incoming.revisit30d ?? b.revisit30d
+        out.revisit7d = incoming.revisit7d ?? b.revisit7d
+        out.sourceTop = incoming.sourceTop ?? b.sourceTop
+        out.sourceTopShare = incoming.sourceTopShare ?? b.sourceTopShare
+        out.sourceTopChange = incoming.sourceTopChange ?? b.sourceTopChange
+        out.sourceSummary = incoming.sourceSummary ?? b.sourceSummary
+        out.screenshotId = incoming.screenshotId ?? b.screenshotId
+        out.confidence = incoming.confidence ?? b.confidence
+        out.sourceScreenshotIds = mergedIds(b.sourceScreenshotIds, incoming.sourceScreenshotIds,
+                                            fallbackBase: b.screenshotId, fallbackIncoming: incoming.screenshotId)
+        return out
+    }
+
+    static func mergePortrait(base: FanPortraitInsight?, incoming: FanPortraitInsight) -> FanPortraitInsight {
+        guard let b = base else { return incoming }
+        var out = incoming
+        out.genderMale = incoming.genderMale ?? b.genderMale
+        out.genderFemale = incoming.genderFemale ?? b.genderFemale
+        out.ageTop = incoming.ageTop ?? b.ageTop
+        out.ageList = incoming.ageList.isEmpty ? b.ageList : incoming.ageList
+        out.cityTop = incoming.cityTop ?? b.cityTop
+        out.cityList = incoming.cityList.isEmpty ? b.cityList : incoming.cityList
+        out.conclusion = incoming.conclusion ?? b.conclusion
+        out.screenshotId = incoming.screenshotId ?? b.screenshotId
+        out.confidence = incoming.confidence ?? b.confidence
+        out.sourceScreenshotIds = mergedIds(b.sourceScreenshotIds, incoming.sourceScreenshotIds,
+                                            fallbackBase: b.screenshotId, fallbackIncoming: incoming.screenshotId)
+        return out
+    }
+
+    static func mergeInterest(base: FanInterestInsight?, incoming: FanInterestInsight) -> FanInterestInsight {
+        guard let b = base else { return incoming }
+        var out = incoming
+        out.top = incoming.top ?? b.top
+        out.list = incoming.list.isEmpty ? b.list : incoming.list
+        out.searches = incoming.searches.isEmpty ? b.searches : incoming.searches
+        out.conclusion = incoming.conclusion ?? b.conclusion
+        out.screenshotId = incoming.screenshotId ?? b.screenshotId
+        out.confidence = incoming.confidence ?? b.confidence
+        out.sourceScreenshotIds = mergedIds(b.sourceScreenshotIds, incoming.sourceScreenshotIds,
+                                            fallbackBase: b.screenshotId, fallbackIncoming: incoming.screenshotId)
+        return out
+    }
 }
 
 struct FanInsightStore {

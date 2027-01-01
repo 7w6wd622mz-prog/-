@@ -103,7 +103,7 @@ struct WorkDetailView: View {
     private var metricsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title: "作品数据", subtitle: snapshot.map { "采集时间：\(formatDate($0.capturedAt))" } ?? "尚未录入指标")
+                SectionTitle(title: "作品数据", subtitle: metricsSubtitle)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     metric("播放", formatNumber(snapshot?.plays))
                     metric("点赞", formatNumber(snapshot?.likes))
@@ -120,6 +120,15 @@ struct WorkDetailView: View {
                 }
             }
         }
+    }
+
+    private var metricsSubtitle: String {
+        guard let s = snapshot else { return "尚未录入指标" }
+        var parts: [String] = ["采集时间：\(formatDate(s.capturedAt))"]
+        if s.source == "ocr" && s.fieldConfidence > 0 {
+            parts.append("识别置信度 \(ScreenshotCalibration.percentText(s.fieldConfidence))（\(ScreenshotCalibration.level(s.fieldConfidence))）")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func metric(_ label: String, _ value: String) -> some View {

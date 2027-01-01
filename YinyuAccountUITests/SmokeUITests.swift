@@ -209,6 +209,7 @@ final class SmokeUITests: XCTestCase {
                     personaBtn.tap()
                     let marker = app.staticTexts["粉丝分析（截图识别）"].firstMatch
                     _ = marker.waitForExistence(timeout: 90)
+                    XCTAssertTrue(app.staticTexts["置信 92%"].waitForExistence(timeout: 8), "粉丝分析卡片未显示识别置信度")
                     sleep(1)
                     attach("04_tab_体检_粉丝画像")
                     app.swipeUp()

@@ -59,6 +59,7 @@ enum Purpose: String, Codable {
     case growth
     case compare
     case copyLibrary
+    case screenshotCalibrate
 }
 
 // MARK: - 作品与指标

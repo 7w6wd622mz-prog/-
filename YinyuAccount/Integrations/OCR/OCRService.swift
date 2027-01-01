@@ -203,8 +203,12 @@ enum OCRService {
             if let def = def {
                 switch def.kind {
                 case .number:
-                    let num = parseNumber(pf.value)
-                    normalized = num.map { String($0) } ?? (pf.value ?? "")
+                    if key == "avg_watch_time" {
+                        normalized = ScreenshotParser.parseDurationSeconds(pf.value).map { String($0) } ?? (pf.value ?? "")
+                    } else {
+                        let num = parseNumber(pf.value)
+                        normalized = num.map { String($0) } ?? (pf.value ?? "")
+                    }
                 case .percent:
                     let num = parseNumber(pf.value)
                     if let num = num, num >= -1, num <= 1 {
@@ -235,7 +239,11 @@ enum OCRService {
                         note = note ?? "无法识别为数字，请手动核对"
                     }
                 case .number:
-                    normalizedNum = parseNumber(normalized)
+                    if key == "avg_watch_time" {
+                        normalizedNum = ScreenshotParser.parseDurationSeconds(normalized)
+                    } else {
+                        normalizedNum = parseNumber(normalized)
+                    }
                     if normalizedNum == nil && !normalized.isEmpty {
                         ambiguity = max(ambiguity, 1)
                         note = note ?? "无法识别为数字，请手动核对"

@@ -125,22 +125,31 @@ enum UISeed {
             // 不预置 account_followers，让总览的粉丝数与净涨粉走「粉丝分析截图」补齐路径（粉丝指数 18500 / 30日净增 6）
 
             let insightStore = FanInsightStore(db: db)
-            try? insightStore.saveAnalysis(FanAnalysisInsight(
+            var seedAnalysis = FanAnalysisInsight(
                 capturedAt: Date(), screenshotId: nil, fanIndex: 18500, fanIndexChange7d: 0.0003,
                 active30d: 267, activeChange7d: -0.0074, netGain30d: 6, netGain7d: 4,
                 unfollow30d: 191, unfollow7d: 49, revisit30d: 169, revisit7d: 51,
                 sourceTop: "视频推荐", sourceTopShare: 0.767, sourceTopChange: "+228.6%",
-                sourceSummary: "你的粉丝关注来源通过视频推荐的方式增长显著，通过视频详情页的方式下降明显。"))
-            try? insightStore.savePortrait(FanPortraitInsight(
+                sourceSummary: "你的粉丝关注来源通过视频推荐的方式增长显著，通过视频详情页的方式下降明显。")
+            seedAnalysis.confidence = 0.92
+            seedAnalysis.sourceScreenshotIds = ["seed-fan-data"]
+            try? insightStore.saveAnalysis(seedAnalysis)
+            var seedPortrait = FanPortraitInsight(
                 capturedAt: Date(), screenshotId: nil, genderMale: 0.27, genderFemale: 0.73,
                 ageTop: "<23", ageList: ["<23", "24-30", "31-40", "41-50", ">50"],
                 cityTop: "广东", cityList: ["广东", "山东", "江苏", "河北", "河南", "浙江", "四川"],
-                conclusion: "近期<23粉丝群体占比较大"))
-            try? insightStore.saveInterest(FanInterestInsight(
+                conclusion: "近期<23粉丝群体占比较大")
+            seedPortrait.confidence = 0.90
+            seedPortrait.sourceScreenshotIds = ["seed-fan-portrait"]
+            try? insightStore.savePortrait(seedPortrait)
+            var seedInterest = FanInterestInsight(
                 capturedAt: Date(), screenshotId: nil, top: "随拍",
                 list: ["随拍", "二次元", "游戏", "剧情", "明星", "时尚", "动物"],
                 searches: ["民国风 568", "少帅 478", "民国爱情 329"],
-                conclusion: "近期全部粉丝关注随拍最多"))
+                conclusion: "近期全部粉丝关注随拍最多")
+            seedInterest.confidence = 0.88
+            seedInterest.sourceScreenshotIds = ["seed-fan-interest"]
+            try? insightStore.saveInterest(seedInterest)
             _ = try? KnowledgeService(db: db).rebuild()
             seedPredictions(db: db, generation: generation)
             seedCopyDrafts(db: db, generation: generation)

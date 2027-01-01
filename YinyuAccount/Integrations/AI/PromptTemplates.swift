@@ -354,8 +354,8 @@ enum PromptTemplates {
     5. 日期时间统一为 "yyyy-MM-dd HH:mm"（不确定的时分不要补）。
     6. 输出结构：{"screen_type":"work_detail|work_list|fan_data|fan_portrait|fan_interest|profile|comment|unknown","fields":[...],"candidates":[{"key":"...","values":["...","..."]}],"warnings":["..."]}
     可用 screen_type 与 key：
-    - work_detail（作品数据详情页：播放量/点赞量/评论量/分享量/收藏量/弹幕量/完播率/2s跳出率）：
-      title, topics（# 话题，空格分隔）, publish_time, plays, likes, comments, shares, collects, danmaku, completion_rate, bounce_rate_2s, traffic_incentive（如「作品共获得265流量激励」）, play_change（如「播放量较往期 +1048.81%」）
+    - work_detail（作品数据详情页：播放量/点赞量/评论量/分享量/收藏量/弹幕量/完播率/2s跳出率，以及分屏里的平均播放时长/涨粉/脱粉）：
+      title, topics（# 话题，空格分隔）, publish_time, plays, likes, comments, shares, collects, danmaku, completion_rate, bounce_rate_2s, avg_watch_time（平均播放时长，输出秒数，如 "11.4"）, followers_gained（涨粉数/新增粉丝）, followers_lost（脱粉数/取关人数）, traffic_incentive（如「作品共获得265流量激励」）, play_change（如「播放量较往期 +1048.81%」）
     - work_list（数据中心 → 作品分析页，一屏多个作品，每项含标题/时长/发布时间/播放/点赞/评论/分享）：
       work_title_N, work_duration_N（秒，如 00:23 → 23）, work_publish_time_N, work_plays_N, work_likes_N, work_comments_N, work_shares_N, work_traffic_N（N 从 1 开始）
     - fan_data（数据中心 → 粉丝分析：基础数据 + 关注来源）：
@@ -374,6 +374,23 @@ enum PromptTemplates {
     static func screenshotUser(ocrText: String) -> String {
         "OCR 文本（每行一行，保留原样）：\n\(ocrText)"
     }
+
+    // MARK: 截图分析置信度校准（AI 二次复核，只看 OCR 文字与已解析字段）
+
+    static let screenshotCalibrationSystem = """
+    你是抖音「数据中心」截图识别结果的复核与置信度校准助手。用户会给你若干张截图的 OCR 文字（全部是文字，不含原图）以及本地规则已解析出的字段值与置信度。
+    你的任务：只依据 OCR 文字逐字段复核，纠正误读、补齐 OCR 中清楚出现但本地漏掉的字段，并给出校准后的字段置信度与整体置信度。
+    要求：
+    1. 只输出 OCR 文字中能找到依据的值；找不到依据的字段不要输出，绝不允许猜测或编造。数值必须与 OCR 文字一致（注意 1.2万 = 12000，9.12% = 0.0912）。
+    2. 输出 JSON：{"screen_type":"work_detail|work_list|fan_data|fan_portrait|fan_interest|profile|comment|unknown","overall_confidence":0~1,"fields":[{"key":"字段key","value":"标准化后的值","confidence":0~1,"reason":"不超过 30 字的复核依据；有修正时写清原值→新值"}],"notes":["整体说明或仍不确定的地方"]}
+    3. 只允许使用用户给出的「可用字段 key」，不要发明新 key；每个字段最多输出一次。
+    4. confidence 评分标准：OCR 文字完整清晰、标签与数值对应明确 0.9~0.99；需要结合上下文推断位置 0.75~0.89；文字模糊/可能串列/多值歧义 0.4~0.74。确实不确定就降低置信度并在 reason 中说明，不要虚高。
+    5. overall_confidence 反映「本次分析结果整体可直接采用」的把握：字段覆盖度越低、模糊字段越多，整体置信度越低；封顶 0.99。
+    6. 数值标准化：数量类输出纯数字字符串（如 "12000"、"503"）；百分比输出小数（如 "0.0912"）；平均播放时长输出秒数（如 "11.4" 或 "11"）；日期时间输出 "yyyy-MM-dd HH:mm"；列表字段按原顺序用 "/" 分隔。
+    7. 作品数据常见的三个字段常分散在不同分屏：平均播放时长（avg_watch_time）、涨粉数（followers_gained）、脱粉数（followers_lost），OCR 中出现时务必补齐校准。
+    8. 柱状图纵轴刻度（0%、30%、60% 等）不是数据，不得当作粉丝占比；截图中没有直接写出的占比不要输出。
+    9. 只输出合法 JSON 对象，不要解释文字或 markdown 代码块。
+    """
 
     // MARK: 单作品分析
 

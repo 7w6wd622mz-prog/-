@@ -333,6 +333,18 @@ struct CheckupView: View {
         return hints.joined(separator: " · ")
     }
 
+    @ViewBuilder
+    private func insightConfidenceChip(_ confidence: Double?) -> some View {
+        if let c = confidence, c > 0 {
+            Text("置信 \(ScreenshotCalibration.percentText(c))")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(c >= 0.85 ? Theme.green : (c >= 0.70 ? Theme.amber : Theme.red))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Theme.bgDeep.opacity(0.6)))
+        }
+    }
+
     private func insightCell(_ title: String, _ value: String, _ hint: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.caption2).foregroundStyle(Theme.textTertiary)
@@ -364,6 +376,7 @@ struct CheckupView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
+                    insightConfidenceChip(a.confidence)
                     Text(formatDate(a.capturedAt, format: "MM-dd HH:mm"))
                         .font(.caption2)
                         .foregroundStyle(Theme.textTertiary)
@@ -407,6 +420,7 @@ struct CheckupView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
+                    insightConfidenceChip(p.confidence)
                     Text(formatDate(p.capturedAt, format: "MM-dd HH:mm"))
                         .font(.caption2)
                         .foregroundStyle(Theme.textTertiary)
@@ -464,6 +478,7 @@ struct CheckupView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
+                    insightConfidenceChip(it.confidence)
                     Text(formatDate(it.capturedAt, format: "MM-dd HH:mm"))
                         .font(.caption2)
                         .foregroundStyle(Theme.textTertiary)

@@ -130,7 +130,8 @@ enum ScreenshotSchema {
     static func requiredKeys(for screenType: String) -> [String] {
         switch screenType {
         case "work_detail":
-            return ["title", "publish_time", "plays", "likes", "comments", "shares", "collects", "completion_rate"]
+            return ["title", "publish_time", "plays", "likes", "comments", "shares", "collects", "completion_rate",
+                    "avg_watch_time", "followers_gained", "followers_lost"]
         case "profile":
             return ["account_name", "followers", "total_likes", "works_count"]
         case "fan_data":
@@ -175,6 +176,8 @@ enum ScreenshotParser {
         let key: String
         let aliases: [String]
         let kind: FieldKind
+        /// 行内出现这些词时不把该行当作此字段的标签（例如「涨粉率」不是「涨粉数」）
+        var avoid: [String] = []
     }
 
     struct FoundLabel {
@@ -427,18 +430,30 @@ enum ScreenshotParser {
 
     static func detectScreenType(_ lines: [VisualLine]) -> String {
         let all = lines.map { $0.compact }.joined(separator: "|")
-        if all.contains("作品数据详情") || (all.contains("播放量") && all.contains("点赞量") && all.contains("评论量")) {
+        // 单作品数据详情（含滚动到第二/三屏后没有标题栏的情况：只要出现完播率/平均播放时长/涨粉脱粉等指标）
+        if all.contains("作品数据详情") || all.contains("作品状态正常") || all.contains("切换作品") { return "work_detail" }
+        if all.contains("观众分析") && (all.contains("作品") || all.contains("播放") || all.contains("涨粉")) { return "work_detail" }
+        if (all.contains("完播率") || all.contains("平均播放时长") || all.contains("2s跳出率") || all.contains("2S跳出率"))
+            && (all.contains("播放量") || all.contains("平均播放") || all.contains("涨粉") || all.contains("脱粉") || all.contains("点赞量") || all.contains("作品"))
+            && !all.contains("粉丝指数") && !all.contains("30日互动粉丝") && !all.contains("兴趣分布") && !all.contains("常搜的词") {
             return "work_detail"
         }
-        if all.contains("兴趣分布") || all.contains("常搜的词") || (all.contains("全部粉丝") && all.contains("随拍")) {
+        if all.contains("兴趣分布") || all.contains("常搜的词") || all.contains("最感兴趣")
+            || (all.contains("全部粉丝") && all.contains("随拍")) {
             return "fan_interest"
         }
-        if (all.contains("性别") || (all.contains("男") && all.contains("女") && all.contains("%")))
+        if (all.contains("性别") || (all.contains("男") && all.contains("女") && all.contains("%")) || all.contains("粉丝画像"))
             && (all.contains("年龄") || all.contains("城市") || all.contains("人数最多"))
-            && (all.contains("粉丝") || all.contains("核心结论")) {
+            && (all.contains("粉丝") || all.contains("核心结论") || all.contains("画像")) {
             return "fan_portrait"
         }
-        if all.contains("基础数据") || all.contains("粉丝指数") || all.contains("30日互动粉丝") || all.contains("30日净增粉丝") || all.contains("关注来源") {
+        // 粉丝画像滚动后的单块（只有城市或年龄）
+        if (all.contains("粉丝人数最多") || (all.contains("城市") && all.contains("人数最多")))
+            && (all.contains("粉丝") || all.contains("城市")) && !all.contains("粉丝指数") && !all.contains("兴趣分布") {
+            return "fan_portrait"
+        }
+        if all.contains("基础数据") || all.contains("粉丝指数") || all.contains("30日互动粉丝") || all.contains("30日净增粉丝")
+            || all.contains("30日取关粉丝") || all.contains("关注来源") {
             return "fan_data"
         }
         if all.contains("作品诊断") || (all.contains("投稿") && (all.contains("全部作品") || all.contains("近90天"))) {
@@ -544,6 +559,27 @@ enum ScreenshotParser {
         let m = Int(g[1]) ?? 0, s = Int(g[2]) ?? 0
         guard m <= 30, s <= 59 else { return nil }
         return m * 60 + s
+    }
+
+    /// 解析「平均播放时长」这类时长值：支持 11.4、11.4秒、11.4s、00:11、01:12、1:02:03
+    static func parseDurationSeconds(_ raw: String?) -> Double? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        let s = halfWidth(raw).replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "秒", with: "")
+            .replacingOccurrences(of: "s", with: "")
+            .replacingOccurrences(of: "S", with: "")
+        guard !s.isEmpty else { return nil }
+        let parts = s.split(separator: ":").map(String.init)
+        if parts.count == 2, let m = Double(parts[0]), let sec = Double(parts[1]), m >= 0, sec >= 0, sec < 60 {
+            return m * 60 + sec
+        }
+        if parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let sec = Double(parts[2]),
+           h >= 0, m >= 0, m < 60, sec >= 0, sec < 60 {
+            return h * 3600 + m * 60 + sec
+        }
+        if let v = Double(s), v.isFinite, v >= 0 { return v }
+        if let v = parseNumber(raw), v.isFinite, v >= 0 { return v }
+        return nil
     }
 
     /// 从「时长 + 发布日期」合并的文本中取时长（先移除日期时间部分）
@@ -703,7 +739,13 @@ enum ScreenshotParser {
         let rr = range ?? 0..<lines.count
         var found: [(spec: LabelSpec, f: FoundLabel)] = []
         for spec in specs {
-            if let f = locateLabel(spec.aliases, in: lines, range: rr, exclude: exclude) {
+            let specExclude: ((VisualLine) -> Bool)? = {
+                if let ex = exclude, ex($0) { return true }
+                if spec.avoid.isEmpty { return false }
+                let c = $0.compact
+                return spec.avoid.contains { c.contains($0) }
+            }
+            if let f = locateLabel(spec.aliases, in: lines, range: rr, exclude: specExclude) {
                 found.append((spec, f))
             }
         }
@@ -743,6 +785,49 @@ enum ScreenshotParser {
 
     // MARK: 单作品数据详情
 
+    static func leadingDurationToken(in text: String) -> String? {
+        let t = compact(text)
+        guard !t.isEmpty else { return nil }
+        if let g = regexGroups("^(\\d{1,3}:\\d{2}(?::\\d{2})?)", in: t), g.count > 1 { return g[1] }
+        if let g = regexGroups("^(\\d+(?:\\.\\d+)?)(?:秒|s|S)", in: t), g.count > 1 { return g[1] }
+        return leadingValueToken(in: t)
+    }
+
+    /// 平均播放时长单独解析：兼容 11.4 / 11.4秒 / 11.4s / 00:11 / 01:12
+    static func parseAvgWatchTime(in lines: [VisualLine], exclude: @escaping (VisualLine) -> Bool) -> ParsedField? {
+        let aliases = ["平均播放时长", "平均观看时长", "人均播放时长", "平均播放"]
+        guard let f = locateLabel(aliases, in: lines, exclude: exclude) else { return nil }
+        func make(_ raw: String) -> ParsedField? {
+            guard let sec = parseDurationSeconds(raw) else { return nil }
+            return field("avg_watch_time", value: String(sec), raw: raw, confidence: 0.86)
+        }
+        let line = lines[f.lineIndex]
+        let labelC = compact(f.label)
+        if let r = line.compact.range(of: labelC) {
+            let after = String(line.compact[r.upperBound...])
+            if let raw = leadingDurationToken(in: after), let fld = make(raw) { return fld }
+        }
+        for b in line.blocks.sorted(by: { $0.x < $1.x }) where b.x > f.x + 0.02 {
+            if let raw = leadingDurationToken(in: b.text), let fld = make(raw) { return fld }
+        }
+        for step in 1...2 {
+            let li = f.lineIndex + step
+            guard li < lines.count else { break }
+            let next = lines[li]
+            let candidates = next.blocks.sorted { $0.x < $1.x }
+            if let b = candidates.min(by: { abs($0.x - f.x) < abs($1.x - f.x) }), abs(b.x - f.x) <= 0.17,
+               let raw = leadingDurationToken(in: b.text), let fld = make(raw) {
+                return fld
+            }
+            if let raw = leadingDurationToken(in: next.compact), let fld = make(raw) { return fld }
+            if next.compact.contains("涨粉") || next.compact.contains("脱粉") || next.compact.contains("完播")
+                || next.compact.contains("播放量") || next.compact.contains("互动") {
+                break
+            }
+        }
+        return nil
+    }
+
     static func parseWorkDetail(_ lines: [VisualLine]) -> [ParsedField] {
         var out: [ParsedField] = []
         // 标题：含 # 且不是发布/流量激励/诊断等
@@ -775,7 +860,7 @@ enum ScreenshotParser {
         if let g = regexGroups("播放量较往期([+-]?\\d+(?:\\.\\d+)?%)", in: all), g.count > 1 {
             out.append(field("play_change", value: g[1], raw: g[0], confidence: 0.82))
         }
-        // 指标网格
+        // 指标网格（含涨粉/脱粉与平均播放时长，三张单作品截图里分布在不同屏）
         let specs: [LabelSpec] = [
             LabelSpec(key: "plays", aliases: ["播放量"], kind: .int),
             LabelSpec(key: "likes", aliases: ["点赞量"], kind: .int),
@@ -784,15 +869,34 @@ enum ScreenshotParser {
             LabelSpec(key: "collects", aliases: ["收藏量"], kind: .int),
             LabelSpec(key: "danmaku", aliases: ["弹幕量"], kind: .int),
             LabelSpec(key: "completion_rate", aliases: ["完播率"], kind: .percent),
-            LabelSpec(key: "bounce_rate_2s", aliases: ["2s跳出率", "2S跳出率", "跳出率"], kind: .percent)
+            LabelSpec(key: "bounce_rate_2s", aliases: ["2s跳出率", "2S跳出率", "跳出率"], kind: .percent),
+            LabelSpec(key: "followers_gained", aliases: ["涨粉量", "涨粉数", "涨粉人数", "新增粉丝", "涨粉"], kind: .int,
+                      avoid: ["涨粉率", "粉丝率", "脱粉率"]),
+            LabelSpec(key: "followers_lost", aliases: ["脱粉量", "脱粉数", "取关人数", "取关量", "掉粉数", "掉粉量", "脱粉", "掉粉"], kind: .int,
+                      avoid: ["脱粉率", "掉粉率", "取关率"])
         ]
         let exclude: (VisualLine) -> Bool = { line in
             let c = line.compact
             if c.contains("较往期") || c.contains("作品诊断") { return true }
             if hasMonthDayPrefix(c) { return true }
+            if c.contains("#") { return true }
             return false
         }
-        out.append(contentsOf: parseGrid(specs, in: lines, exclude: exclude, confidence: 0.86))
+        let gridExclude: (VisualLine) -> Bool = { line in
+            if exclude(line) { return true }
+            let c = line.compact
+            // 平均播放时长那一行不参与「播放量」等网格匹配；但同一行还带有其它指标标签（OCR 合并列）时不能整行排除
+            let hasAvg = c.contains("平均播放") || c.contains("平均观看") || c.contains("人均播放")
+            let hasOther = c.contains("涨粉") || c.contains("脱粉") || c.contains("点赞量") || c.contains("评论量")
+                || c.contains("分享量") || c.contains("收藏量") || c.contains("弹幕量") || c.contains("完播率")
+                || c.contains("跳出率")
+            if hasAvg && !hasOther { return true }
+            return false
+        }
+        out.append(contentsOf: parseGrid(specs, in: lines, exclude: gridExclude, confidence: 0.86))
+        if let avg = parseAvgWatchTime(in: lines, exclude: exclude), !out.contains(where: { $0.key == "avg_watch_time" }) {
+            out.append(avg)
+        }
         return out
     }
 
