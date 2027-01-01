@@ -352,17 +352,21 @@ final class CoreLogicTests: XCTestCase {
             blk("完播率", 0.08, 0.515, 0.1), blk("9.12%", 0.08, 0.49, 0.08)
         ])
         let wdRec = try record("work_detail", wd)
+        let wdFields = try ScreenshotRepo(db: db).fields(screenshotId: wdRec.id)
         let wdRes = try ScreenshotImporter.apply(db: db, screenshot: wdRec, screenType: "work_detail",
-                                                 fields: try ScreenshotRepo(db: db).fields(screenshotId: wdRec.id), values: [:])
+                                                 fields: wdFields, values: [:])
         let wid = try XCTUnwrap(wdRes.workId)
-        let work = try XCTUnwrap(try WorkRepo(db: db).fetchAll().first { $0.id == wid })
+        let importedWorks = try WorkRepo(db: db).fetchAll()
+        let work = try XCTUnwrap(importedWorks.first { $0.id == wid })
         XCTAssertEqual(work.title, "别跑姐姐#声控男友#氛围感配音#极品青受")
         XCTAssertEqual(work.topics, ["声控男友", "氛围感配音", "极品青受"])
-        let snap = try XCTUnwrap(try SnapshotRepo(db: db).current(workId: wid))
+        let currentSnap = try SnapshotRepo(db: db).current(workId: wid)
+        let snap = try XCTUnwrap(currentSnap)
         XCTAssertEqual(snap.plays, 12000)
         XCTAssertEqual(snap.likes, 304)
         XCTAssertEqual(snap.collects, 52)
-        XCTAssertEqual(try XCTUnwrap(snap.completionRate), 0.0912, accuracy: 0.0001)
+        let completion = try XCTUnwrap(snap.completionRate)
+        XCTAssertEqual(completion, 0.0912, accuracy: 0.0001)
 
         let fdResult = ScreenshotParser.parse(blocks: [
             blk("基础数据", 0.06, 0.84, 0.14),
@@ -373,15 +377,19 @@ final class CoreLogicTests: XCTestCase {
             blk("视频推荐 76.7% +228.6%", 0.06, 0.27, 0.8)
         ])
         let fdRec = try record("fan_data", fdResult)
+        let fdFields = try ScreenshotRepo(db: db).fields(screenshotId: fdRec.id)
         _ = try ScreenshotImporter.apply(db: db, screenshot: fdRec, screenType: "fan_data",
-                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fdRec.id), values: [:])
+                                         fields: fdFields, values: [:])
         let analysis = try XCTUnwrap(FanInsightStore(db: db).latestAnalysis())
         XCTAssertEqual(analysis.fanIndex, 12000)
         XCTAssertEqual(analysis.active30d, 267)
-        XCTAssertEqual(try XCTUnwrap(analysis.activeChange7d), -0.0074, accuracy: 0.0001)
+        let activeChange = try XCTUnwrap(analysis.activeChange7d)
+        XCTAssertEqual(activeChange, -0.0074, accuracy: 0.0001)
         XCTAssertEqual(analysis.sourceTop, "视频推荐")
-        XCTAssertEqual(try XCTUnwrap(analysis.sourceTopShare), 0.767, accuracy: 0.0001)
-        XCTAssertEqual(try StatsService(db: db).accountFollowers(), 12000)
+        let sourceShare = try XCTUnwrap(analysis.sourceTopShare)
+        XCTAssertEqual(sourceShare, 0.767, accuracy: 0.0001)
+        let followers = try StatsService(db: db).accountFollowers()
+        XCTAssertEqual(followers, 12000)
 
         let fpResult = ScreenshotParser.parse(blocks: [
             blk("核心结论", 0.06, 0.86, 0.12), blk("近期<23粉丝群体占比较大", 0.06, 0.83, 0.7),
@@ -390,8 +398,9 @@ final class CoreLogicTests: XCTestCase {
             blk("广东", 0.12, 0.24, 0.08), blk("山东", 0.24, 0.24, 0.08)
         ])
         let fpRec = try record("fan_portrait", fpResult)
+        let fpFields = try ScreenshotRepo(db: db).fields(screenshotId: fpRec.id)
         _ = try ScreenshotImporter.apply(db: db, screenshot: fpRec, screenType: "fan_portrait",
-                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fpRec.id), values: [:])
+                                         fields: fpFields, values: [:])
         let portrait = try XCTUnwrap(FanInsightStore(db: db).latestPortrait())
         XCTAssertEqual(portrait.genderMale ?? -1, 0.27, accuracy: 0.0001)
         XCTAssertEqual(portrait.ageTop, "<23")
@@ -405,8 +414,9 @@ final class CoreLogicTests: XCTestCase {
             blk("少帅", 0.06, 0.32, 0.08), blk("478", 0.06, 0.295, 0.08)
         ])
         let fiRec = try record("fan_interest", fiResult)
+        let fiFields = try ScreenshotRepo(db: db).fields(screenshotId: fiRec.id)
         _ = try ScreenshotImporter.apply(db: db, screenshot: fiRec, screenType: "fan_interest",
-                                         fields: try ScreenshotRepo(db: db).fields(screenshotId: fiRec.id), values: [:])
+                                         fields: fiFields, values: [:])
         let interest = try XCTUnwrap(FanInsightStore(db: db).latestInterest())
         XCTAssertEqual(interest.top, "随拍")
         XCTAssertEqual(interest.list, ["随拍", "二次元"])
