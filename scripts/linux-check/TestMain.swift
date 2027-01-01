@@ -452,6 +452,93 @@ struct TestMain {
             let merged = OCRService.merge(local: localOnly, ai: aiExtra)
             check(pv(merged, "plays") == "12000" && pv(merged, "likes") == "304", "解析合并：本地优先/AI 补缺", "plays=\(pv(merged, "plays") ?? "nil") likes=\(pv(merged, "likes") ?? "nil")")
 
+            // 8) AI 输出解码宽容度：snake_case / 坏字段跳过 / 单字符串 warnings
+            let aiJSON = """
+            {"screen_type":"work_detail","fields":[{"key":"title","value":"别跑姐姐#声控男友","confidence":0.85,"ambiguity":1},{"broken":true},{"key":"likes","value":304,"confidence":"0.9"},{"key":"plays","value":"1.2万","confidence":0.9,"ambiguity":0}],"candidates":[{"key":"plays","values":["1.2万"]}],"warnings":"ok"}
+            """
+            let aiDecoded = try JSONDecoder().decode(ScreenshotParseResult.self, from: Data(aiJSON.utf8))
+            check(aiDecoded.screenType == "work_detail", "AI解码：screen_type 兼容", "type=\(aiDecoded.screenType)")
+            check(aiDecoded.fields.count == 3, "AI解码：坏字段跳过", "fields=\(aiDecoded.fields.map { $0.key })")
+            check(aiDecoded.fields.first(where: { $0.key == "likes" })?.value == "304", "AI解码：数字转字符串", "likes=\(aiDecoded.fields.first(where: { $0.key == "likes" })?.value ?? "nil")")
+            check(aiDecoded.warnings != nil && aiDecoded.candidates?.count == 1, "AI解码：warnings/candidates 容错", "warnings=\(aiDecoded.warnings ?? [])")
+
+            // 截断修复：模拟 max_tokens 用尽，JSON 停在字段中间
+            let truncated = "{\"screen_type\":\"work_detail\",\"fields\":[{\"key\":\"title\",\"value\":\"别跑姐姐\",\"confidence\":0.85,\"ambiguity\":0},{\"key\":\"plays\",\"value\":\"1.2万\",\"confidence\":0.9},{\"key\":\"publis"
+            let repaired = AIClientJSON.repairTruncated(truncated)
+            check(repaired != nil, "AI解码：截断 JSON 可修复", "repaired=\(repaired ?? "nil")")
+            if let rep = repaired, let tr = try? JSONDecoder().decode(ScreenshotParseResult.self, from: Data(rep.utf8)) {
+                check(tr.screenType == "work_detail" && tr.fields.contains(where: { $0.key == "title" && $0.value == "别跑姐姐" }), "AI解码：修复后保留完整字段", "fields=\(tr.fields.map { $0.key })")
+            } else {
+                check(false, "AI解码：修复后可解码", "rep=\(repaired ?? "nil")")
+            }
+
+            // 9) OCR 把一行多列合并成一个块时仍按列拆分数值
+            let mergedBlocks: [OCRBlock] = [
+                blk("作品数据详情", 0.36, 0.93, 0.28),
+                blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
+                blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
+                blk("播放量 点赞量 评论量", 0.08, 0.625, 0.8),
+                blk("1.2万 304 60", 0.08, 0.60, 0.8),
+                blk("分享量 收藏量 弹幕量", 0.08, 0.57, 0.8),
+                blk("183 52 0", 0.08, 0.545, 0.6),
+                blk("完播率 2s跳出率", 0.08, 0.515, 0.6),
+                blk("9.12 % 41.31 %", 0.08, 0.49, 0.6)
+            ]
+            let mg = ScreenshotParser.parse(blocks: mergedBlocks)
+            check(mg.screenType == "work_detail", "合并行：类型", "type=\(mg.screenType)")
+            check(pnum(mg, "plays") == 12000 && pnum(mg, "likes") == 304 && pnum(mg, "comments") == 60, "合并行：第一行三列数值", "plays=\(pnum(mg, "plays") ?? -1) likes=\(pnum(mg, "likes") ?? -1) comments=\(pnum(mg, "comments") ?? -1)")
+            check(pnum(mg, "shares") == 183 && pnum(mg, "collects") == 52 && pnum(mg, "danmaku") == 0, "合并行：第二行三列数值", "shares=\(pnum(mg, "shares") ?? -1) collects=\(pnum(mg, "collects") ?? -1) danmaku=\(pnum(mg, "danmaku") ?? -1)")
+            check(abs((pnum(mg, "completion_rate") ?? 0) - 0.0912) < 0.0001 && abs((pnum(mg, "bounce_rate_2s") ?? 0) - 0.4131) < 0.0001, "合并行：百分比列", "comp=\(pnum(mg, "completion_rate") ?? -1) bounce=\(pnum(mg, "bounce_rate_2s") ?? -1)")
+
+            // 10) 粉丝分析：合并块的卡片三列、tooltip 分行精确值、结论跨行拼接
+            let mergedFanBlocks: [OCRBlock] = [
+                blk("基础数据", 0.06, 0.84, 0.14),
+                blk("粉丝指数 30日互动粉丝 30日净增粉丝", 0.06, 0.81, 0.86),
+                blk("1.2万 267 6", 0.06, 0.785, 0.8),
+                blk("近7日0.03% 近7日-0.74% 7日净增4", 0.06, 0.762, 0.9),
+                blk("12-31", 0.55, 0.52, 0.1),
+                blk("粉丝指数 11751", 0.55, 0.495, 0.3),
+                blk("关注来源", 0.06, 0.38, 0.12),
+                blk("你的粉丝关注来源通过视频推荐的方式增长显著，通过视", 0.06, 0.335, 0.84),
+                blk("频详情页的方式下降明显。", 0.06, 0.31, 0.6),
+                blk("视频推荐 76.7% +228.6%", 0.06, 0.27, 0.7)
+            ]
+            let f2grid = ScreenshotParser.parse(blocks: mergedFanBlocks)
+            check(pnum(f2grid, "fan_index") == 11751, "合并行：tooltip 精确粉丝数", "idx=\(pnum(f2grid, "fan_index") ?? -1)")
+            check(pnum(f2grid, "fan_active_30d") == 267 && pnum(f2grid, "fan_net_gain_30d") == 6 && pnum(f2grid, "fan_net_gain_7d") == 4, "合并行：粉丝卡片三列", "active=\(pnum(f2grid, "fan_active_30d") ?? -1) net=\(pnum(f2grid, "fan_net_gain_30d") ?? -1) n7=\(pnum(f2grid, "fan_net_gain_7d") ?? -1)")
+            check(abs((pnum(f2grid, "fan_active_change_7d") ?? 0) + 0.0074) < 0.0001, "合并行：多列变化小字按列对齐", "change=\(pnum(f2grid, "fan_active_change_7d") ?? -1)")
+            check((pv(f2grid, "fan_source_summary") ?? "").contains("视频详情页"), "粉丝分析：结论跨行拼接", "summary=\(pv(f2grid, "fan_source_summary") ?? "nil")")
+
+            // 11) 连字符归一化与单块城市/兴趣拆分
+            let portraitDashBlocks: [OCRBlock] = [
+                blk("粉丝画像", 0.38, 0.88, 0.14),
+                blk("核心结论", 0.06, 0.86, 0.12), blk("近期<23粉丝群体占比较大", 0.06, 0.83, 0.7),
+                blk("性别", 0.06, 0.78, 0.08),
+                blk("男 27%", 0.06, 0.72, 0.1), blk("女 73%", 0.28, 0.72, 0.1),
+                blk("年龄", 0.06, 0.67, 0.08),
+                blk("<23粉丝人数最多", 0.06, 0.645, 0.24),
+                blk("<23 24–30 31–40 41–50 >50", 0.12, 0.48, 0.8),
+                blk("城市", 0.06, 0.42, 0.08),
+                blk("广东粉丝人数最多", 0.06, 0.395, 0.24),
+                blk("广东 山东 江苏 河北 河南 浙江 四川", 0.12, 0.24, 0.8)
+            ]
+            let pdDash = ScreenshotParser.parse(blocks: portraitDashBlocks)
+            check(pv(pdDash, "fan_age_list") == "<23/24-30/31-40/41-50/>50", "en dash：年龄区间归一化", "ages=\(pv(pdDash, "fan_age_list") ?? "nil")")
+            check(pv(pdDash, "fan_city_list") == "广东/山东/江苏/河北/河南/浙江/四川", "单块：城市列表拆分", "cities=\(pv(pdDash, "fan_city_list") ?? "nil")")
+
+            let interestBlocksMerged: [OCRBlock] = [
+                blk("粉丝兴趣", 0.65, 0.88, 0.14),
+                blk("核心结论", 0.06, 0.83, 0.12), blk("近期全部粉丝关注随拍最多", 0.06, 0.80, 0.6),
+                blk("随拍是粉丝最感兴趣的", 0.06, 0.725, 0.4),
+                blk("随拍 二次元 游戏 剧情 明星 时尚 动物", 0.12, 0.54, 0.8),
+                blk("全部粉丝常搜的词", 0.06, 0.42, 0.3),
+                blk("民国风 查看热词", 0.06, 0.38, 0.2), blk("568", 0.06, 0.355, 0.08),
+                blk("少帅 查看热词", 0.06, 0.32, 0.2), blk("478", 0.06, 0.295, 0.08)
+            ]
+            let intr = ScreenshotParser.parse(blocks: interestBlocksMerged)
+            check(pv(intr, "fan_interest_list") == "随拍/二次元/游戏/剧情/明星/时尚/动物", "单块：兴趣列表拆分", "list=\(pv(intr, "fan_interest_list") ?? "nil")")
+            check(pv(intr, "fan_search_1") == "民国风 568" && pv(intr, "fan_search_2") == "少帅 478", "粉丝兴趣：常搜词解析", "s1=\(pv(intr, "fan_search_1") ?? "nil") s2=\(pv(intr, "fan_search_2") ?? "nil")")
+
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"
             try? FileManager.default.removeItem(atPath: emptyPath)

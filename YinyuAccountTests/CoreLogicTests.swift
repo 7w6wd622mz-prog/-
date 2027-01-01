@@ -428,4 +428,54 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertNil(FanInsightStore(db: db).latestPortrait())
         XCTAssertNil(FanInsightStore(db: db).latestInterest())
     }
+
+    // MARK: - AI 输出解码容错与截断修复
+
+    func testAIDecodingToleranceAndTruncationRepair() throws {
+        // AI 按提示词返回 snake_case + 一个坏字段 + warnings 单字符串
+        let aiJSON = """
+        {"screen_type":"work_detail","fields":[{"key":"title","value":"别跑姐姐#声控男友","confidence":0.85,"ambiguity":1},{"broken":true},{"key":"likes","value":304,"confidence":"0.9"},{"key":"plays","value":"1.2万","confidence":0.9,"ambiguity":0}],"candidates":[{"key":"plays","values":["1.2万"]}],"warnings":"ok"}
+        """
+        let decoded = try JSONDecoder().decode(ScreenshotParseResult.self, from: Data(aiJSON.utf8))
+        XCTAssertEqual(decoded.screenType, "work_detail")
+        XCTAssertEqual(decoded.fields.map { $0.key }, ["title", "likes", "plays"])
+        XCTAssertEqual(decoded.fields.first { $0.key == "likes" }?.value, "304")
+        XCTAssertEqual(decoded.candidates?.count, 1)
+        XCTAssertNotNil(decoded.warnings)
+
+        // 被 max_tokens 截断的 JSON 能修复并保留完整字段
+        let truncated = "{\"screen_type\":\"work_detail\",\"fields\":[{\"key\":\"title\",\"value\":\"别跑姐姐\",\"confidence\":0.85,\"ambiguity\":0},{\"key\":\"plays\",\"value\":\"1.2万\",\"confidence\":0.9},{\"key\":\"publis"
+        let repaired = try XCTUnwrap(AIClientJSON.repairTruncated(truncated), "截断 JSON 应可修复")
+        let repairedResult = try JSONDecoder().decode(ScreenshotParseResult.self, from: Data(repaired.utf8))
+        XCTAssertEqual(repairedResult.screenType, "work_detail")
+        XCTAssertTrue(repairedResult.fields.contains { $0.key == "title" && $0.value == "别跑姐姐" })
+        XCTAssertTrue(repairedResult.fields.contains { $0.key == "plays" && $0.value == "1.2万" })
+        XCTAssertNil(AIClientJSON.repairTruncated("完全不是 JSON"), "非 JSON 文本不应被伪造成合法结果")
+    }
+
+    // MARK: - OCR 合并行的多列数值拆分
+
+    func testMergedRowParsingForWorkDetail() {
+        let blocks = [
+            blk("作品数据详情", 0.36, 0.93, 0.28),
+            blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
+            blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
+            blk("播放量 点赞量 评论量", 0.08, 0.625, 0.8),
+            blk("1.2万 304 60", 0.08, 0.60, 0.8),
+            blk("分享量 收藏量 弹幕量", 0.08, 0.57, 0.8),
+            blk("183 52 0", 0.08, 0.545, 0.6),
+            blk("完播率 2s跳出率", 0.08, 0.515, 0.6),
+            blk("9.12 % 41.31 %", 0.08, 0.49, 0.6)
+        ]
+        let r = ScreenshotParser.parse(blocks: blocks)
+        XCTAssertEqual(r.screenType, "work_detail")
+        XCTAssertEqual(num(r, "plays") ?? -1, 12000)
+        XCTAssertEqual(num(r, "likes") ?? -1, 304)
+        XCTAssertEqual(num(r, "comments") ?? -1, 60)
+        XCTAssertEqual(num(r, "shares") ?? -1, 183)
+        XCTAssertEqual(num(r, "collects") ?? -1, 52)
+        XCTAssertEqual(num(r, "danmaku") ?? -1, 0)
+        XCTAssertEqual(num(r, "completion_rate") ?? -1, 0.0912, accuracy: 0.0001)
+        XCTAssertEqual(num(r, "bounce_rate_2s") ?? -1, 0.4131, accuracy: 0.0001)
+    }
 }

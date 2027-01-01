@@ -167,7 +167,7 @@ enum OCRService {
                 if let w = aiResult.warnings { warnings.append(contentsOf: w) }
                 if let c = aiResult.candidates { candidates = c }
             } catch {
-                warnings.append("DeepSeek 解析失败，已使用本地规则识别结果：\(error.localizedDescription)")
+                warnings.append("DeepSeek 辅助解析未成功（已使用本地识别结果；如与截图不符请手动核对）")
             }
         } else {
             warnings.append("未配置 DeepSeek：本次使用本地规则识别（支持作品数据详情、作品分析、粉丝分析、粉丝画像、粉丝兴趣截图）")

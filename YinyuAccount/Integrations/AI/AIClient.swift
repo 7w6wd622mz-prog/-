@@ -247,6 +247,11 @@ final class AIService {
         do {
             return try JSONDecoder().decode(T.self, from: Data(jsonText.utf8))
         } catch {
+            // 先尝试修复被截断的 JSON（如 max_tokens 用尽只返回半个对象）
+            if let repaired = AIClientJSON.repairTruncated(text),
+               let value = try? JSONDecoder().decode(T.self, from: Data(repaired.utf8)) {
+                return value
+            }
             // 修复重试一次
             let decodeError = error.localizedDescription
             messages.append(AIMessage(role: "assistant", content: String(text.prefix(2000))))
@@ -256,6 +261,10 @@ final class AIService {
             do {
                 return try JSONDecoder().decode(T.self, from: Data(retryJSON.utf8))
             } catch {
+                if let repaired = AIClientJSON.repairTruncated(text),
+                   let value = try? JSONDecoder().decode(T.self, from: Data(repaired.utf8)) {
+                    return value
+                }
                 throw AIError.invalidJSON(String(retryJSON.prefix(200)))
             }
         }
@@ -263,7 +272,7 @@ final class AIService {
 }
 
 enum AIClientJSON {
-    static func extract(from text: String) -> String {
+    static func stripFence(_ text: String) -> String {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.hasPrefix("```") {
             if let firstNL = s.firstIndex(of: "\n") {
@@ -274,6 +283,11 @@ enum AIClientJSON {
             }
             s = s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        return s
+    }
+
+    static func extract(from text: String) -> String {
+        let s = stripFence(text)
         if let start = s.firstIndex(of: "{"), let end = s.lastIndex(of: "}") {
             return String(s[start...end])
         }
@@ -281,5 +295,81 @@ enum AIClientJSON {
             return String(s[start...end])
         }
         return s
+    }
+
+    /// 修复被截断（max_tokens 用尽）的 JSON：截掉最后一个不完整成员并补齐未闭合的括号。
+    /// 无法修复时返回 nil，由调用方按失败处理（绝不伪造数据）。
+    static func repairTruncated(_ text: String) -> String? {
+        let stripped = stripFence(text)
+        guard let start = stripped.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return nil }
+        var s = String(stripped[start...])
+        var candidates: [String] = [closeOpen(s)]
+        for _ in 0..<8 {
+            guard let cut = lastCommaOutsideString(s) else { break }
+            s = String(s[..<cut])
+            candidates.append(closeOpen(s))
+        }
+        for cand in candidates {
+            if let data = cand.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) != nil {
+                return cand
+            }
+        }
+        return nil
+    }
+
+    private static func lastCommaOutsideString(_ s: String) -> String.Index? {
+        var inString = false
+        var escaped = false
+        var lastComma: String.Index? = nil
+        var idx = s.startIndex
+        while idx < s.endIndex {
+            let ch = s[idx]
+            if inString {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { inString = false }
+            } else {
+                if ch == "\"" { inString = true }
+                else if ch == "," { lastComma = idx }
+            }
+            idx = s.index(after: idx)
+        }
+        return lastComma
+    }
+
+    /// 补全未闭合的字符串与括号
+    private static func closeOpen(_ s: String) -> String {
+        var inString = false
+        var escaped = false
+        var stack: [Character] = []
+        for ch in s {
+            if inString {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { inString = false }
+                continue
+            }
+            if ch == "\"" { inString = true }
+            else if ch == "{" || ch == "[" { stack.append(ch) }
+            else if ch == "}" || ch == "]" {
+                if let last = stack.last,
+                   (last == "{" && ch == "}") || (last == "[" && ch == "]") {
+                    stack.removeLast()
+                }
+            }
+        }
+        var out = s
+        if inString {
+            // 截断在字符串中间：如果以反斜杠结尾先去掉，避免转义引号
+            if out.hasSuffix("\\") { out.removeLast() }
+            out += "\""
+        }
+        // 去掉末尾多余的逗号
+        var trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        while trimmed.hasSuffix(",") { trimmed.removeLast(); trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines) }
+        for ch in stack.reversed() {
+            trimmed += (ch == "{" ? "}" : "]")
+        }
+        return trimmed
     }
 }

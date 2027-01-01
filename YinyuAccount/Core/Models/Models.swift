@@ -196,17 +196,110 @@ struct ParsedField: Codable, Hashable {
     }
 }
 
+/// 解码时跳过无法解析的数组元素（用于对 AI 输出做逐项容错）
+private struct SkipJSONItem: Decodable {
+    init(from decoder: Decoder) throws {}
+}
+
 struct ParsedCandidate: Codable, Hashable {
     var key: String
     var values: [String]
+
+    init(key: String, values: [String]) {
+        self.key = key
+        self.values = values
+    }
+
+    enum CodingKeys: String, CodingKey { case key, values }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = c.flexString(.key) ?? ""
+        values = c.flexStringArray(.values) ?? []
+    }
 }
 
+/// 截图结构化解析结果。
+/// 兼容 AI 输出的 snake_case（screen_type / schema_version）与本地 camelCase，
+/// 并对字段数组逐项容错：单个字段格式异常不会导致整份结果解码失败。
 struct ScreenshotParseResult: Codable, Hashable {
     var schemaVersion: Int?
     var screenType: String
     var fields: [ParsedField]
     var candidates: [ParsedCandidate]?
     var warnings: [String]?
+
+    init(schemaVersion: Int? = 1, screenType: String, fields: [ParsedField],
+         candidates: [ParsedCandidate]? = nil, warnings: [String]? = nil) {
+        self.schemaVersion = schemaVersion
+        self.screenType = screenType
+        self.fields = fields
+        self.candidates = candidates
+        self.warnings = warnings
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, schema_version
+        case screenType, screen_type
+        case fields, candidates, warnings
+        case data, result, output
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // 兼容被包裹在 data / result / output 里的结构
+        var target = c
+        for key in [CodingKeys.data, .result, .output] {
+            if let nested = try? c.nestedContainer(keyedBy: CodingKeys.self, forKey: key),
+               nested.contains(.fields) || nested.contains(.screen_type) || nested.contains(.screenType) {
+                target = nested
+                break
+            }
+        }
+        schemaVersion = target.flexInt(.schemaVersion) ?? target.flexInt(.schema_version)
+        let rawType = target.flexString(.screenType) ?? target.flexString(.screen_type) ?? ""
+        screenType = rawType.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var parsed: [ParsedField] = []
+        if var arr = try? target.nestedUnkeyedContainer(forKey: .fields) {
+            while !arr.isAtEnd {
+                if let f = try? arr.decode(ParsedField.self) {
+                    if !f.key.isEmpty { parsed.append(f) }
+                } else {
+                    _ = try? arr.decode(SkipJSONItem.self)
+                }
+            }
+        }
+        // 容错：AI 把 fields 写成 {"title": "xxx"} 字典的情况
+        if parsed.isEmpty, let dict = try? target.decode([String: String].self, forKey: .fields) {
+            parsed = dict.map { ParsedField(key: $0.key, value: $0.value, confidence: 0.8) }
+        }
+        fields = parsed
+
+        if var carr = try? target.nestedUnkeyedContainer(forKey: .candidates) {
+            var list: [ParsedCandidate] = []
+            while !carr.isAtEnd {
+                if let cand = try? carr.decode(ParsedCandidate.self) {
+                    if !cand.key.isEmpty { list.append(cand) }
+                } else {
+                    _ = try? carr.decode(SkipJSONItem.self)
+                }
+            }
+            candidates = list.isEmpty ? nil : list
+        } else {
+            candidates = nil
+        }
+        warnings = target.flexStringArray(.warnings)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(schemaVersion, forKey: .schemaVersion)
+        try c.encode(screenType, forKey: .screenType)
+        try c.encode(fields, forKey: .fields)
+        try c.encodeIfPresent(candidates, forKey: .candidates)
+        try c.encodeIfPresent(warnings, forKey: .warnings)
+    }
 }
 
 struct ScreenshotField: Identifiable, Codable, Hashable {

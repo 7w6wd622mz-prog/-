@@ -194,6 +194,11 @@ enum ScreenshotParser {
                 if let mapped = Unicode.Scalar(u.value - 0xFEE0) { out.append(mapped) }
             case 0x3000:
                 out.append(" ")
+            case 0x00A0:
+                out.append(" ")
+            // 视觉 OCR 常把连字符识别成短横/长横/减号，统一成 ASCII 连字符
+            case 0x2010...0x2015, 0x2212:
+                out.append("-")
             default:
                 out.append(u)
             }
@@ -204,6 +209,15 @@ enum ScreenshotParser {
     static func compact(_ s: String) -> String {
         let half = halfWidth(s)
         return String(half.filter { !$0.isWhitespace })
+    }
+
+    /// 保留数值之间的空格（用于区分同一行多个数字），但去掉数字与单位后缀（万/亿/%/w/k）之间的空格
+    static func tokenSource(_ s: String) -> String {
+        var t = halfWidth(s)
+        if let re = try? NSRegularExpression(pattern: "(\\d)\\s+([万亿%])") {
+            t = re.stringByReplacingMatches(in: t, range: NSRange(location: 0, length: (t as NSString).length), withTemplate: "$1$2")
+        }
+        return t
     }
 
     static func isChineseChar(_ c: Character) -> Bool {
@@ -419,7 +433,9 @@ enum ScreenshotParser {
         if all.contains("兴趣分布") || all.contains("常搜的词") || (all.contains("全部粉丝") && all.contains("随拍")) {
             return "fan_interest"
         }
-        if all.contains("性别") && (all.contains("年龄") || all.contains("城市")) && (all.contains("粉丝") || all.contains("核心结论")) {
+        if (all.contains("性别") || (all.contains("男") && all.contains("女") && all.contains("%")))
+            && (all.contains("年龄") || all.contains("城市") || all.contains("人数最多"))
+            && (all.contains("粉丝") || all.contains("核心结论")) {
             return "fan_portrait"
         }
         if all.contains("基础数据") || all.contains("粉丝指数") || all.contains("30日互动粉丝") || all.contains("30日净增粉丝") || all.contains("关注来源") {
@@ -629,6 +645,14 @@ enum ScreenshotParser {
         return tok
     }
 
+    /// 块内是否只包含一个数值（「1.2万」「9.12 %」算一个；「183 52 0」不算）
+    static func isSingleValueBlock(_ b: OCRBlock) -> Bool {
+        let c = compact(b.text)
+        guard isPureValue(c) else { return false }
+        let toks = numberTokens(in: tokenSource(b.text)).filter { isPureValue($0) }
+        return toks.count == 1
+    }
+
     struct GridValue {
         let raw: String
         let value: Double?
@@ -645,13 +669,12 @@ enum ScreenshotParser {
                 return GridValue(raw: tok, value: parseNumber(tok))
             }
         }
-        // 2) 同一行右侧的纯数值块
+        // 2) 同一行右侧的纯数值块（必须是「单个数值」块：像「304 60」这样的多值合并块不能当作一个数）
         let rightBlocks = line.blocks.filter { b in
-            let c = compact(b.text)
-            return isPureValue(c) && b.x > f.x + 0.02
+            isSingleValueBlock(b) && b.x > f.x + 0.02
         }
         if let b = rightBlocks.min(by: { abs($0.x - f.x) < abs($1.x - f.x) }),
-           let tok = numberTokens(in: compact(b.text)).first {
+           let tok = numberTokens(in: tokenSource(b.text)).first {
             return GridValue(raw: tok, value: parseNumber(tok))
         }
         // 3) 后续 1~2 行：左边界对齐的纯数值块；或整行只有一个数值
@@ -659,14 +682,14 @@ enum ScreenshotParser {
             let li = f.lineIndex + step
             guard li < lines.count else { break }
             let next = lines[li]
-            let pureBlocks = next.blocks.filter { isPureValue(compact($0.text)) }
+            let pureBlocks = next.blocks.filter { isSingleValueBlock($0) }
             if let b = pureBlocks.min(by: { abs($0.x - f.x) < abs($1.x - f.x) }),
                abs(b.x - f.x) <= 0.17,
-               let tok = numberTokens(in: compact(b.text)).first {
+               let tok = numberTokens(in: tokenSource(b.text)).first {
                 return GridValue(raw: tok, value: parseNumber(tok))
             }
             if isPureValueLine(next) {
-                let toks = numberTokens(in: next.compact).filter { isPureValue($0) }
+                let toks = numberTokens(in: tokenSource(next.text)).filter { isPureValue($0) }
                 if toks.count == 1, let tok = toks.first {
                     return GridValue(raw: tok, value: parseNumber(tok))
                 }
@@ -693,7 +716,9 @@ enum ScreenshotParser {
             if lineIdx + 1 < lines.count {
                 let next = lines[lineIdx + 1]
                 if isPureValueLine(next) {
-                    seqTokens = numberTokens(in: next.compact).filter { isPureValue($0) }
+                    // 用保留空格的原始文本取数值：OCR 把「1.2万 304 60」合并成一块时，
+                    // 直接 compact 会把「304 60」粘成 30460
+                    seqTokens = numberTokens(in: tokenSource(next.text)).filter { isPureValue($0) }
                 }
             }
             for (idx, item) in sorted.enumerated() {
@@ -858,18 +883,30 @@ extension ScreenshotParser {
         guard lineIdx <= end, lineIdx >= 0 else { return nil }
         for i in lineIdx...end {
             let line = lines[i]
-            // 优先在包含该前缀的单个 OCR 块内读取，并按列 x 对齐（多列小字同行时避免读成相邻列），
-            // 同时避免同行并排的数字粘连（如「7日取关49」「7日回访51」）
+            // 在同一块的文本里可能多次出现该前缀（OCR 把多列小字合并成一块），
+            // 按块内字符比例估算每次出现的 x，选与标签列最接近的那次，避免读成相邻列
             let candidates = line.blocks.filter { compact($0.text).contains(p) }
             if !candidates.isEmpty {
-                let chosen: OCRBlock
-                if let cx = columnX {
-                    chosen = candidates.min(by: { abs($0.x - cx) < abs($1.x - cx) }) ?? candidates[0]
-                } else {
-                    chosen = candidates[0]
+                var best: (x: Double, after: String)? = nil
+                for b in candidates {
+                    let bt = compact(b.text)
+                    var start = bt.startIndex
+                    while let r = bt.range(of: p, range: start..<bt.endIndex) {
+                        let pos = bt.distance(from: bt.startIndex, to: r.lowerBound)
+                        let len = max(1, bt.count)
+                        let estX = b.x + (Double(pos) / Double(len)) * b.w
+                        let after = String(bt[r.upperBound...])
+                        if let cx = columnX {
+                            if best == nil || abs(estX - cx) < abs(best!.x - cx) {
+                                best = (estX, after)
+                            }
+                        } else if best == nil {
+                            best = (estX, after)
+                        }
+                        start = r.upperBound
+                    }
                 }
-                let bt = compact(chosen.text)
-                if let r = bt.range(of: p), let tok = valueAfterPrefix(String(bt[r.upperBound...])) {
+                if let hit = best, let tok = valueAfterPrefix(hit.after) {
                     return tok
                 }
             }
@@ -908,19 +945,21 @@ extension ScreenshotParser {
 
         // 折线图 tooltip 里若有更精确的粉丝数（如 12-31 / 粉丝指数 11751），优先使用
         var preciseIndex: Int? = nil
-        for (i, line) in lines.enumerated() {
+        for (i, line) in lines.enumerated() where hasMonthDayPrefix(line.compact) {
             let c = line.compact
-            if hasMonthDayPrefix(c) {
-                if c.contains("粉丝指数"), let r = c.range(of: "粉丝指数") {
-                    let after = String(c[r.upperBound...])
-                    if let tok = numberTokens(in: after).first, let n = Int(tok), n >= 100 {
-                        preciseIndex = n
-                        break
-                    }
+            if c.contains("粉丝指数"), let r = c.range(of: "粉丝指数") {
+                let after = String(c[r.upperBound...])
+                if let tok = numberTokens(in: after).first, let n = Int(tok), n >= 100 {
+                    preciseIndex = n
+                    break
                 }
-                if i + 1 < lines.count && lines[i + 1].compact.contains("粉丝指数") {
-                    let nc = lines[i + 1].compact
-                    if let r = nc.range(of: "粉丝指数") {
+            }
+            // tooltip 的日期与「粉丝指数 11751」常常分处相邻 1~3 行
+            let end = min(i + 3, lines.count - 1)
+            if end > i {
+                for j in (i + 1)...end {
+                    let nc = lines[j].compact
+                    if nc.contains("粉丝指数"), let r = nc.range(of: "粉丝指数") {
                         let after = String(nc[r.upperBound...])
                         if let tok = numberTokens(in: after).first, let n = Int(tok), n >= 100 {
                             preciseIndex = n
@@ -929,6 +968,7 @@ extension ScreenshotParser {
                     }
                 }
             }
+            if preciseIndex != nil { break }
         }
         if let precise = preciseIndex {
             out.removeAll { $0.key == "fan_index" }
@@ -964,10 +1004,25 @@ extension ScreenshotParser {
         // 关注来源
         var summary: String? = nil
         var sourceLine: VisualLine? = nil
-        for line in lines {
+        for (i, line) in lines.enumerated() {
             let c = line.compact
             if summary == nil && c.contains("关注来源通过") && c.count > 12 {
-                summary = line.text
+                // 结论气泡常折成两行：未以句号结束时拼接相邻正文行
+                var text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.hasSuffix("。") {
+                    let end = min(i + 2, lines.count - 1)
+                    if end > i {
+                        for j in (i + 1)...end {
+                            let nextLine = lines[j]
+                            let nc = nextLine.compact
+                            if nc.contains("渠道来源") || nc.contains("来源占比") || nc.contains("对比") || nc.contains("视频推荐") { break }
+                            guard containsChinese(nc) else { break }
+                            text += nextLine.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if text.hasSuffix("。") { break }
+                        }
+                    }
+                }
+                summary = text
             }
             if sourceLine == nil && c.contains("视频推荐") && c.contains("%") {
                 sourceLine = line
@@ -1124,7 +1179,7 @@ extension ScreenshotParser {
         for line in lines {
             let c = line.compact
             if c.contains("随拍") && (c.contains("二次元") || c.contains("游戏") || c.contains("剧情")) && !c.contains("最感兴趣") && !c.contains("关注") {
-                let parts = tagsInRow(line)
+                let parts = interestLabels(in: line)
                 if parts.count >= 2 {
                     out.append(field("fan_interest_list", value: parts.joined(separator: "/"), raw: parts.joined(separator: " "), confidence: 0.8))
                     break
@@ -1190,6 +1245,43 @@ extension ScreenshotParser {
         }
         let split = line.text.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { compact(String($0)) }.filter { !$0.isEmpty }
         return split
+    }
+
+    /// 兴趣横轴标签：优先按 OCR 块/空格切分，块内粘连时按兴趣词表顺序拆分
+    static func interestLabels(in line: VisualLine) -> [String] {
+        let rawParts: [String]
+        if line.blocks.count >= 2 {
+            rawParts = line.blocks.sorted { $0.x < $1.x }.map { compact($0.text) }.filter { !$0.isEmpty }
+        } else {
+            rawParts = line.text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "　" }).map { compact(String($0)) }.filter { !$0.isEmpty }
+        }
+        let vocab = ["随拍", "二次元", "游戏", "剧情", "明星", "时尚", "动物", "音乐", "舞蹈", "美食", "旅行", "影视", "综艺", "搞笑",
+                     "情感", "萌宠", "颜值", "生活", "知识", "体育", "汽车", "科技", "亲子", "健康", "三农", "财经", "房产",
+                     "家居", "美妆", "穿搭", "健身", "摄影", "绘画", "手工", "配音", "声优", "广播剧", "国风", "动漫", "小说", "电影"]
+        var parts: [String] = []
+        for part in rawParts where !part.isEmpty {
+            if part.count <= 4 { parts.append(part) } else { parts.append(contentsOf: scanWords(part, vocab: vocab)) }
+        }
+        if parts.count >= 2 && parts.count <= 8 { return parts }
+        let scanned = scanWords(line.compact, vocab: vocab)
+        return scanned.count >= 2 ? scanned : parts
+    }
+
+    static func scanWords(_ text: String, vocab: [String]) -> [String] {
+        var rest = text
+        var found: [String] = []
+        while true {
+            var best: (String, Range<String.Index>)? = nil
+            for w in vocab {
+                if let r = rest.range(of: w) {
+                    if best == nil || r.lowerBound < best!.1.lowerBound { best = (w, r) }
+                }
+            }
+            guard let hit = best else { break }
+            found.append(hit.0)
+            rest.removeSubrange(hit.1)
+        }
+        return found
     }
 
     static func cityLabels(in line: VisualLine) -> [String] {
