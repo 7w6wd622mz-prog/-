@@ -9,10 +9,10 @@
 - 版本：v1.2（Build 6），数据库 `user_version = 2`（20 张表，v1.2 未改动数据库结构）
 
 > ⚠️ 构建验证状态（如实说明）：
-> - **Linux 逻辑回归（v1.2 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 增长引擎 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **94 项**运行时测试全部通过（含 5 类真实截图解析 20 项、截图导入落库 11 项、本地/AI 合并 1 项、增长引擎 20 项），见 `scripts/linux-check/run.sh`。
-> - **v1.2 的 macOS 构建与模拟器测试：尚未执行**。GitHub 连接器授权已于 2027-01-01 过期（网关返回的 `ghu_` 令牌访问 GitHub API 返回 401 Bad credentials），推送被拒，因此 v1.2 的未签名 IPA、模拟器 8 项单元测试与 UI 截图**待重新授权 GitHub 后补跑**。工作区中的 `YinyuAccount-unsigned.ipa` 与 `simulator-screenshots/` 仍是 **v1.1（Build 3）** 的产物，请勿当作 v1.2 安装。
-> - **v1.1（Build 3）历史记录**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功（arm64，无签名文件）；模拟器（iOS 18.5 / iPhone 16）单元测试 6/6 通过，UI 冒烟测试通过并产出 14 张截图。
-> - **仍未验证**：v1.2 的 iOS 编译与模拟器测试（等待 GitHub 授权恢复）、真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 文案）、录音与播放；需真机与真实 Key 验证。
+> - **Linux 逻辑回归（v1.2 Build 6 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 增长引擎 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **112 项**运行时测试全部通过（增长引擎 20 项、五类真实截图解析 20 项、截图导入落库 11 项、AI 输出解码与截断修复、OCR 合并行多列拆分、连字符归一、跨行结论拼接等），见 `scripts/linux-check/run.sh`。
+> - **macOS 构建（v1.2 Build 6 已通过）**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功：1,321,744 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `1.2 (6)`，最低 iOS 16.0。
+> - **模拟器测试（v1.2 Build 6 已通过，iOS 18.5 / iPhone 16）**：单元测试 **15/15** 通过，其中 `RealScreenshotVisionTests` 的 5 项用你上传的 5 张真实抖音截图跑真实 Vision OCR + 本地解析，断言单作品 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣的全部字段与截图一致；UI 冒烟测试 216.7 秒通过，产出 16 张截图（登录 + 总览 + 增长引擎四段各 2 张 + 作品 / 体检（含粉丝画像） / 文案 / 我的）。
+> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 文案）、录音与播放；需真机与真实 Key 验证。
 
 ---
 
