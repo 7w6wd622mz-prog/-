@@ -1,20 +1,20 @@
-# 音羽陪跑账号分析（iOS v2.0）
+# 音羽陪跑账号分析（iOS v2.1）
 
-仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。v2.0 开启 ProMotion 120Hz 并重写背景动效/卡片渲染，账号总览的净涨粉与粉丝数改由「粉丝分析截图」的 30 日/7 日净增与粉丝指数自动补齐，并新增「AI 文案库」——根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转脚本。
+仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因；v1.4 支持把完整作品文案纳入预测、在预测记录里直接填写回填，并把主题重做为「曜石黑 × 香槟金」（黑与银白为主，金色只做点睛）。v2.0 开启 ProMotion 120Hz 并重写背景动效/卡片渲染，账号总览的净涨粉与粉丝数改由「粉丝分析截图」的 30 日/7 日净增与粉丝指数自动补齐，并新增「AI 文案库」——根据历史作品、历史话题与内容方向批量生成参考文案，可逐条自行改写、复制或转脚本。v2.1 修复「编辑 / 更新数据后截图识别的指标变空」，编辑页会带入当前快照并对留空字段保留原值；同时支持一次选择多张作品截图（单作品数据 / 作品分析列表）合并为同一作品并补齐空缺字段。
 
 - 固定账号：`然羽的声音` / 初始密码：`1219962997`（仅本地校验，不开放注册）
 - 技术栈：SwiftUI + Swift Charts + Vision OCR + SQLite3 + Keychain + CryptoKit，**零第三方依赖**
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
-- 版本：v2.0（Build 9），数据库 `user_version = 4`（22 张表，v4 仅新增 `copy_drafts`，更新保留历史记录）
+- 版本：v2.1（Build 10），数据库 `user_version = 4`（22 张表，v2.1 无迁移，更新保留历史记录）
 
 > ⚠️ 构建验证状态（如实说明）：
-> - **Linux 逻辑回归（v2.0 Build 9 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / **AI 文案库** / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **174 项**运行时测试全部通过（含 v2.0 新增的净涨粉补齐 4 项与文案库 20 项），见 `scripts/linux-check/run.sh`；全部 Swift 源码（含 SwiftUI 视图与测试代码）`swiftc -parse` 语法解析通过。
-> - **macOS 构建（v2.0 Build 9 已通过）**：私有仓库 Actions 被账户计费拦截后，按方案 1 将仓库临时设为 Public 使用免费 Actions，并通过 `workflow_dispatch` 重新触发（run `53106525238`）：`YinyuAccount-unsigned.ipa` 1,620,444 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `2.0 (9)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`，最低 iOS 16.0，SHA-256 `705cc3cf67707f5a30e70c275992a8f83ef87bbfb784939387b0155d6c8d374e`。
-> - **模拟器测试（v2.0 Build 9 已通过，iOS 18.5 / iPhone 16，run `53106527427`）**：单元测试 **18/18** 通过（122.212 秒，含 `testFanGainFallbackAndCopyLibrary` 与 5 项真实截图 Vision 测试）；UI 冒烟 **299.249 秒**通过，产出 27 张附件截图 + 2 张 simctl 截图（共 29 张，新增 `05_tab_文案_1_library` ~ `05_tab_文案_4_edited`）。
-> - **截图复核**：总览主卡显示「当前粉丝数 1.85万 / 净涨粉 +6 / 净涨粉来源：粉丝分析截图 · 近30日净增」；文案库显示「账号历史依据 18 条作品 · 8 个话题」、3/5/8 条与四个侧重方向、3 条参考文案（方向徽章 / 草稿 / 正文 / 话题 / 依据 / 改写·复制·转脚本）；改写页含标题、正文、话题、方向、状态胶囊与「保存修改」；保存返回后为「共 3 条 · 草稿 2 · 可用 1」，首条状态变为「可用」。
+> - **Linux 逻辑回归（v2.1 Build 10 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 文案评估 / AI 文案库 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图合并 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **201 项**运行时测试全部通过（v2.1 新增编辑非破坏性合并 5 项、单张导入保留旧值 2 项、多图合并 12 项、合并落库 8 项），见 `scripts/linux-check/run.sh`；全部 Swift 源码（含 SwiftUI 视图与测试代码）`swiftc -parse` 语法解析通过。
+> - **macOS 构建（v2.1 Build 10 已通过，run `53112289327`）**：`YinyuAccount-unsigned.ipa` 1,657,301 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `2.1 (10)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`，最低 iOS 16.0，SHA-256 `c02ed21774e1b76af108ef874862401b469c1b51ab1636e55bd28d5320032940`。
+> - **模拟器测试（v2.1 Build 10 已通过，iOS 18.5 / iPhone 16，run `53112289196`）**：单元测试 **19/19** 通过（120.930 秒，含新增 `testWorkEditPreservesSnapshotAndMultiScreenshotBatchMerge` 与 5 项真实截图 Vision 测试）；UI 冒烟 **452.772 秒**通过，产出 29 张附件截图 + 2 张 simctl 截图（共 31 张，新增 `08_edit_prefilled`、`08_edit_saved_detail`）。
+> - **截图复核**：作品详情点击「更新数据 / 编辑」后编辑页「作品数据（已带入当前数据）」显示播放 59200、点赞 3009、评论 403、分享 183、收藏 1101、涨粉 503、脱粉 1、完播率 38、平均播放 11.4；直接保存返回详情后仍显示 5.9万 / 3009 / 403 / 183 / 1101 / 503 等完整指标，未被清空。
 > - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低作品对比 / 文案 / AI 文案库批量生成）、录音与播放、iPhone 16 Pro 真机 120Hz 帧率；需真机与真实 Key 验证。
-> - **仓库状态提醒**：本次构建依赖仓库处于 Public 状态；构建完成后需在 GitHub 仓库 Settings → General → Danger Zone 手动切回 Private。
+> - **仓库状态提醒**：v2.0 构建时仓库已改为 Public；当前令牌没有仓库管理权限，如仍需私有请手动在 GitHub 仓库 Settings → General → Danger Zone 切回 Private。
 
 ---
 
@@ -362,3 +362,41 @@ YinyuAccount/
 | 截图复核 | 总览「当前粉丝数 1.85万 · 净涨粉 +6 · 净涨粉来源：粉丝分析截图 · 近30日净增」；文案库「18 条作品 · 8 个话题」、3/5/8 条、4 个侧重方向、3 条参考文案（方向 / 草稿 / 正文 / 话题 / 依据 / 改写·复制·转脚本）；改写页字段完整；保存后「共 3 条 · 草稿 2 · 可用 1」且首条状态为「可用」 |
 | 计费拦截处理 | 私有仓库触发时被 GitHub Actions 计费注解拦截（run `53103899306` / `53103899314` / `53104348463`，作业 0 步骤）；将仓库设为 Public 后公开仓库 Actions 免费，`workflow_dispatch` 触发两条工作流均 success；构建完成后需手动将仓库切回 Private |
 | 未验证 | 真机签名安装（全能签）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用（截图结构化 / 增长方案 / 对比归因 / 文案 / AI 文案库）、录音播放、iPhone 16 Pro 真机 120Hz 帧率 |
+
+---
+
+## 十一、v2.1 更新：编辑不清空截图数据 + 多张作品截图合并分析
+
+### 11.1 问题根因
+
+1. **保存作品会级联删除快照**：`WorkRepo.save` 原本使用 `INSERT OR REPLACE INTO works`。`works` 被 `work_metric_snapshots` 与 `work_analyses` 以 `ON DELETE CASCADE` 引用，SQLite 的 REPLACE 会先 DELETE 旧行，导致每次保存作品信息（包括编辑页保存、OCR 再次合并同一作品）都会把该作品的全部历史快照和作品分析删掉；随后编辑页用的是已经变空的快照，于是截图识别的数据变空。
+2. **编辑页没有带入指标**：`WorkEditorView.loadIfNeeded` 只回填标题、发布时间、时长、话题、场景/情绪/开头方式，播放/点赞/评论/分享/收藏/涨粉/脱粉/完播率/平均播放都是空输入框；用户在空白里只改一项保存时，新快照只带这一项，其它字段为 nil，当前快照切换后其它指标显示「待录入」。
+3. **多张截图分别覆盖**：单作品数据或作品分析列表分多张截图导入时，每张都新建一条只有部分字段的快照，后保存的快照成为当前快照，先前截图里的字段缺失，不会互补。
+
+### 11.2 修复与实现
+
+- **`WorkRepo.save` 改 UPSERT**：`INSERT INTO works ... ON CONFLICT(id) DO UPDATE SET ...`，不再触发外键级联删除；编辑作品信息后快照与作品分析保持完整。Linux 回归与 iOS 单测均覆盖「保存作品后快照仍在」。
+- **新增 `Core/Services/MetricSnapshotMerge.swift`**：
+  - `MetricValues`：9 个指标字段的统一取值（nil = 本次未提供，0 = 明确的 0）；`filledGaps(over:)` 统计补齐字段数。
+  - `MetricMerger.mergedSnapshot`：截图导入（单张 / 多图合并）与当前快照非破坏性合并，新值非 nil 覆盖、nil 保留旧值；保留截图来源。
+  - `MetricMerger.manualSnapshot`：手动编辑 / 更新数据时以当前快照为基准合并，留空字段保留原值；全部一致或全空时返回 nil，不产生重复快照；手动快照 `screenshotId = nil`，避免命中 `(work_id, screenshot_id)` 唯一索引覆盖原有截图快照。
+- **`WorkEditorView`**：加载时带入当前快照并格式化为输入值（完播率按百分比 0~100 展示、平均播放保留小数并去尾零）；标题改为「作品数据（已带入当前数据）」，说明「留空字段保留原有数据」；保存改为调用 `MetricMerger.manualSnapshot`，不再直接构造部分快照；先读取当前快照再保存作品。
+- **`ScreenshotImporter.apply`**：`work_detail` 与 `work_list` 写入快照时统一走 `insertMerged`，与当前快照合并，单张截图只覆盖它识别到的字段。
+- **新增 `Core/Services/ScreenshotBatchMerger.swift`**（纯 Foundation）：
+  - 输入为本次所有作品类截图（`work_detail` / `work_list`）的字段值；`work_list` 展开为 `work_title_i / work_publish_time_i / work_duration_i / work_plays_i / work_likes_i / work_comments_i / work_shares_i / ...` 作品条目。
+  - 归并规则：标题归一化（去空格、小写、去尾部省略号）后完全相同或一方为另一方前缀（短标题 ≥4 字）且发布时间在同一个 15 分钟窗口（任一方缺发布时间时按前缀匹配）；不同发布时间窗口的同名作品不合并。
+  - 字段合并：先非空补齐，同一字段两边都有值时 `work_detail` 优先于 `work_list`；标题保留更完整（更长）的一条；记录来源截图与来源类型，统计跨截图补齐的指标数，并输出仍缺字段标签。
+  - `Plan.canMerge` 需要至少 2 张作品类截图且合并出作品。
+- **`ScreenshotImporter.applyMergedWorkGroups`**：按合并组创建 / 合并作品（复用 `findExisting` 标题前缀 + 15 分钟窗口匹配，避免重复作品）；快照同样与已有快照非破坏性合并；参与截图标记 `confirmed`，只对应一条作品的截图回填 `linked_work_id`，多作品列表截图不回填单一作品；返回新增 / 合并数与补齐指标数。
+- **`ImportView`**：相册多选上限 5 → 8；选到 2 张及以上作品类截图时，顶部出现「多图合并分析」卡：显示「N 张作品截图 → M 条作品」、每条合并作品标题、来自几张截图、已补齐指标、仍缺字段，以及「合并保存 N 条作品」（`batch_merge_save`）。当前正在核对的那张截图以输入框里已编辑的值为准；逐张确认仍保留，单张确认后同样走非破坏性合并；确认 / 丢弃后从队列移除当前截图并重新计算合并方案。
+
+### 11.3 验证记录（v2.1 Build 10）
+
+| 检查 | 结果 |
+|---|---|
+| Linux 逻辑回归（`scripts/linux-check/run.sh`） | **201/201 通过**（新增 27 项：编辑只改播放保留其它指标、手动快照独立记录、未改动不产生重复快照、全部留空不覆盖、显式 0 生效；同作品两屏单张导入保留旧值；多图合并单作品两屏、字段补齐、来源与仍缺字段、详情+列表前缀归并、列表补详情空缺、跨类型来源、其它作品不误合并、同名不同发布时间不合并、滚动重叠互补；合并落库新增/指标齐全/标题时长/截图确认关联/二次合并保留未提供指标等） |
+| Swift 语法解析 | 全部 `YinyuAccount/**/*.swift`、`YinyuAccountTests`、`YinyuAccountUITests` `swiftc -parse` 通过 |
+| GitHub Actions · Build Unsigned IPA（run `53112289327`） | **success**：IPA 1,657,301 字节，arm64，无签名；Info.plist `2.1 (10)`、`CADisableMinimumFrameDurationOnPhone = true`、`UIRequiresFullScreen = true`、最低 iOS 16.0；SHA-256 `c02ed21774e1b76af108ef874862401b469c1b51ab1636e55bd28d5320032940` |
+| GitHub Actions · Simulator Tests（run `53112289196`，iOS 18.5 / iPhone 16） | **success**：单元测试 **19/19**（120.930 秒，新增 `testWorkEditPreservesSnapshotAndMultiScreenshotBatchMerge`）；UI 冒烟 `testLoginAndAllTabs` **452.772 秒**；截图 29 张附件 + 2 张 simctl（共 31 张） |
+| 截图复核 | `08_edit_prefilled`：编辑作品页显示「作品数据（已带入当前数据）」及完整指标（59200 / 3009 / 403 / 183 / 1101 / 503 / 1 / 38 / 11.4）；`08_edit_saved_detail`：保存后作品详情仍显示 5.9万 / 3009 / 403 / 183 / 1101 / 503，未变空 |
+| 未验证 | 真机签名安装（全能签）、相册选图 + 真机 Vision OCR、DeepSeek 真实 Key 调用、iPhone 16 Pro 真机 120Hz 帧率、录音与播放 |
