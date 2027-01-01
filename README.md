@@ -1,18 +1,18 @@
-# 音羽陪跑账号分析（iOS v1.2）
+# 音羽陪跑账号分析（iOS v1.3）
 
-仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库。
+仅供内部使用的 iPhone 应用，服务于抖音账号「然羽的声音」。围绕二次元配音、声优小剧场、氛围感配音，提供账号体检、作品数据分析、粉丝画像、区间预测、原创文案创作与**增长引擎**（涨粉漏斗、爆款基因、选题机会矩阵、发布热力图、涨粉目标、AI 增长策略），并把历史作品沉淀为账号长期记忆；支持从抖音真实截图（单作品数据详情 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）识别并落库，并新增「高低作品对比」自动挑出近期最高分与最低分作品诊断差距原因。
 
 - 固定账号：`然羽的声音` / 初始密码：`1219962997`（仅本地校验，不开放注册）
 - 技术栈：SwiftUI + Swift Charts + Vision OCR + SQLite3 + Keychain + CryptoKit，**零第三方依赖**
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
-- 版本：v1.2（Build 6），数据库 `user_version = 2`（20 张表，v1.2 未改动数据库结构）
+- 版本：v1.3（Build 7），数据库 `user_version = 3`（21 张表，v3 仅新增 `work_comparisons`）
 
 > ⚠️ 构建验证状态（如实说明）：
-> - **Linux 逻辑回归（v1.2 Build 6 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 增长引擎 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **112 项**运行时测试全部通过（增长引擎 20 项、五类真实截图解析 20 项、截图导入落库 11 项、AI 输出解码与截断修复、OCR 合并行多列拆分、连字符归一、跨行结论拼接等），见 `scripts/linux-check/run.sh`。
-> - **macOS 构建（v1.2 Build 6 已通过）**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功：1,321,744 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `1.2 (6)`，最低 iOS 16.0。
-> - **模拟器测试（v1.2 Build 6 已通过，iOS 18.5 / iPhone 16）**：单元测试 **15/15** 通过，其中 `RealScreenshotVisionTests` 的 5 项用你上传的 5 张真实抖音截图跑真实 Vision OCR + 本地解析，断言单作品 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣的全部字段与截图一致；UI 冒烟测试 216.7 秒通过，产出 16 张截图（登录 + 总览 + 增长引擎四段各 2 张 + 作品 / 体检（含粉丝画像） / 文案 / 我的）。
-> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 文案）、录音与播放；需真机与真实 Key 验证。
+> - **Linux 逻辑回归（v1.3 Build 7 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 增长引擎 / 高低作品对比 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **133 项**运行时测试全部通过（含增长引擎 20 项、高低对比 21 项、五类真实截图解析 20 项、AI 解码与截断修复等），见 `scripts/linux-check/run.sh`。
+> - **macOS 构建（v1.3 Build 7 已通过）**：GitHub Actions `macos-15-intel`（Xcode 16.4）构建未签名 IPA 成功：1,456,648 字节，arm64，无 `_CodeSignature` 与 `embedded.mobileprovision`，Info.plist 版本 `1.3 (7)`，最低 iOS 16.0。
+> - **模拟器测试（v1.3 Build 7 已通过，iOS 18.5 / iPhone 16）**：单元测试 **16/16** 通过（含 5 项真实截图 Vision 端到端测试与 `testComparisonAnalysisAndPersistence`）；UI 冒烟测试 348.7 秒通过，产出 19 张截图（登录、总览、增长引擎四段、高低作品对比 3 张、作品、体检（含粉丝画像）、文案、我的）。
+> - **仍未验证**：真机安装（全能签签名）、相册选图 + Vision OCR 真机导入、DeepSeek 实际调用（截图结构化 / 增长方案 / 高低对比归因 / 文案）、录音与播放；需真机与真实 Key 验证。
 
 ---
 
@@ -46,13 +46,13 @@ bash scripts/build_unsigned_ipa.sh
 SWIFTC=/path/to/swiftc bash scripts/linux-check/run.sh
 ```
 
-只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（20 张表、`user_version = 2`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **112 项**。
+只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（20 张表、`user_version = 2`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **133 项**。
 
 ### 模拟器测试（单元测试 + UI 冒烟）
 
 `.github/workflows/simulator-tests.yml` 会在 macOS runner 的 iOS 18.5 模拟器（iPhone 16）上执行：
 
-- `YinyuAccountTests`（v1.2 Build 6 共 15 项）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、**AI 输出解码容错与截断修复**、**OCR 合并行多列数值拆分**、数值/日期解析，**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`），以及 `RealScreenshotVisionTests` 的 **5 项真实截图 Vision 端到端测试**（用用户上传的 5 张抖音截图跑真实 OCR + 本地解析，断言字段与截图一致）。
+- `YinyuAccountTests`（v1.3 Build 7 共 16 项，新增高低对比分析/落库测试）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、**AI 输出解码容错与截断修复**、**OCR 合并行多列数值拆分**、数值/日期解析，**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`），以及 `RealScreenshotVisionTests` 的 **5 项真实截图 Vision 端到端测试**（用用户上传的 5 张抖音截图跑真实 OCR + 本地解析，断言字段与截图一致）和 `testComparisonAnalysisAndPersistence`（高低作品自动挑选、归因、落库与清理）。
 - `YinyuAccountUITests`：启动（`YINYU_UI_TEST_SEED=1` 演示数据：18 条作品 + 粉丝分析/画像/兴趣示例）→ 输入密码登录 → 总览 → 进入「增长引擎」依次切换涨粉漏斗/爆款基因/选题矩阵/增长策略并各上滑截图 → 返回后依次切换作品/体检（含「粉丝画像」分段截图）/文案/我的 Tab 截图。
 - 产物：`simulator-screenshots`（UI 测试附件 + `simctl` 截图）与 `simulator-test-logs`。
 
@@ -76,10 +76,11 @@ YinyuAccount/
     │   ├── Theme.swift                  # 黑金主题（黑色为主、金色为辅）、金色微光/星屑背景、滚动数字等组件（已去音符）
     │   ├── Models/
     │   │   ├── Models.swift             # 领域模型、AI 设置、JSON 工具
-    │   │   └── GrowthModels.swift       # 增长引擎数据结构（漏斗/基因/热力图/矩阵/目标/方案/AI DTO）
+    │   │   ├── GrowthModels.swift       # 增长引擎数据结构（漏斗/基因/热力图/矩阵/目标/方案/AI DTO）
+    │   │   └── ComparisonModels.swift   # 高低作品对比数据结构（高/低作品、指标、差异因子、归因、报告）
     │   ├── Database/
     │   │   ├── SQLiteDatabase.swift     # SQLite3 封装（WAL、外键、参数绑定）
-    │   │   ├── Migrations.swift         # v1 全部表 + v2 growth_reports（共 20 张表）
+    │   │   ├── Migrations.swift         # v1 全部表 + v2 growth_reports + v3 work_comparisons（共 21 张表）
     │   │   └── Repositories.swift       # 各表 CRUD（含 GrowthRepo）
     │   ├── Security/Security.swift      # PBKDF2 密码哈希、Keychain、AuthService
     │   └── Services/
@@ -88,6 +89,7 @@ YinyuAccount/
     │       ├── AnalysisService.swift    # 单作品分析、账号体检、粉丝画像
     │       ├── PredictionService.swift  # 区间预测、回填误差、校准
     │       ├── GrowthService.swift      # 增长引擎：漏斗、周期对比、爆款基因、热力图、机会矩阵、方案、目标、AI
+    │       ├── ComparisonService.swift  # 高低作品对比：自动挑选、指标/内容归因、建议、AI 深入归因
     │       ├── StudioService.swift      # 灵感扩展、文案生成、改写
     │       ├── ScreenshotParser.swift   # 纯 Foundation 截图解析器：视觉行聚类 + 五类真实版式规则解析（与 Linux 测试共用）
     │       ├── ScreenshotImporter.swift # 确认后的截图字段落库（作品/快照/粉丝分析/画像/兴趣）
@@ -102,7 +104,7 @@ YinyuAccount/
     └── Features/
         ├── Login/                       # 登录页 + 五栏 Tab（毛玻璃 TabBar、滚动导航栏毛玻璃）
         ├── Dashboard/                   # 总览（品牌 Hero、指标块、趋势、增长入口）
-        ├── Growth/                      # 增长引擎（目标、漏斗、爆款基因、选题矩阵、增长策略）
+        ├── Growth/                      # 增长引擎（目标、高低作品对比、漏斗、爆款基因、选题矩阵、增长策略）
         ├── Works/                       # 作品列表、详情、编辑、截图导入确认
         ├── Checkup/                     # 账号体检、粉丝画像、话题分析、知识库
         ├── Studio/                      # 灵感扩展、文案工坊、文案结果与改写、文案库
@@ -215,3 +217,29 @@ YinyuAccount/
 - **修复**：`ScreenshotParseResult` / `ParsedCandidate` 增加宽松解码：兼容 `screen_type` / `screenType`、`schema_version`、`data/result/output` 外层包裹、`fields` 字典形式、`warnings` 单字符串，逐项跳过坏字段；`AIClientJSON.repairTruncated` 对 max_tokens 截断的 JSON 截去最后一个不完整成员并补齐括号（无法修复时仍按失败处理，不伪造数据）；截图解析提示词精简输出（不要求 `raw`，`note` 可选，字段 ≤25）降低截断概率。AI 失败或未配置时只用本地规则结果继续识别，不再阻断。
 - **解析器加固**（针对真实 Vision OCR 输出）：连字符/短横/长横归一为 `-`（年龄区间 `24–30`）；OCR 把一行多列合并成一个块时按保留空格的原文拆分数值（避免 `304 60` 被粘成 `30460`），`readAfterPrefix` 对合并块按字符比例估算列位置对齐变化小字；关注来源结论跨行拼接；tooltip 精确粉丝数允许分处 1~3 行；城市/兴趣标签单块粘连时按词表顺序拆分。
 - **真实截图测试**：`YinyuAccountTests/Fixtures/real_*.png` 为 5 张真实截图，`RealScreenshotVisionTests` 在模拟器跑真实 Vision OCR 并对单作品 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣逐一断言字段值。
+
+
+---
+
+## 八、v1.3 更新：高低作品对比诊断
+
+### 8.1 功能
+
+入口在「增长引擎」页顶部的「高低作品对比」卡片，打开后自动完成挑选与对比，不需要手动选作品。
+
+| 模块 | 口径 |
+|---|---|
+| 自动挑选 | 在所选周期（近 7 / 30 / 90 天）带播放量的作品中，先排除发布不足 24 小时的作品（避免刚发布数据未稳定被误判；若排除后不足 4 条则不排除），按综合表现指数 = 0.5×播放比 + 0.25×互动率比 + 0.25×涨粉率比（相对这些作品的中位数，100 = 中位数，范围 0~200）取最高分为「高质量作品」、最低分为「低质量作品」；不足 4 条明确提示样本不足 |
+| 指标对比 | 播放量 / 点赞 / 评论 / 分享 / 收藏 / 互动率 / 涨粉率 / 完播率 / 时长：高分值与低分值、倍数或差值，金色 = 高质量、银灰 = 低质量；互动率 =（赞+评+分享+收藏）/ 播放 |
+| 内容特征差异 | 场景、情绪、开头方式、发布时段、工作日/周末、时长档、标题长度档、话题数量档；标注「不同 / 相同」，并用同维度基因 lift（含样本量 n）作为账号历史证据 |
+| 差距归因（本地规则） | 类别为 流量 / 互动 / 涨粉 / 完播 / 内容，按权重排序（播放按倍数对数、互动与涨粉按比值、内容按 lift 差，内容维度最多保留 2 条），每条标注「有数据支持」或「待验证假设」 |
+| 可执行建议 | 复刻结构/时段、分享与评论引导、完播优化、涨粉引导、2 条同类型小范围验证，共 4~6 条 |
+| 样本与局限 | 明示自动挑选规则、排除的新作品数、n=1 vs n=1 不等于因果、缺失指标提示、置信度（上限 0.60，样本 <6 时不超过 0.40） |
+| AI 深入归因 | DeepSeek `Purpose.compare`：只发送本地统计文字，不发送截图；要求引用数字与样本量、不得把相关当因果、不得编造数据或预测未发布作品；输出 summary / reasons（title、detail、evidence、confidence）/ actions / caveats；结果写入 `work_comparisons`（ai_used = 1），同周期再次进入可回显；样本 <4 不生成，未配置 Key 时按钮不可用并提示 |
+
+数据层：迁移 v3 只新增 `work_comparisons` 表（共 21 张表），不改旧表；旧备份恢复缺少该表时自动跳过；JSON 导出增加 `work_comparisons`；清空业务数据同步清理。
+
+### 8.2 诚实边界
+
+- 对比只读取本机已录入的作品快照，不抓取平台实时数据、不编造热点；只说明这两条作品的差距体现在哪些指标与内容特征上，不能证明「场景 / 时段 / 时长」导致差距，需发 3 条以上同类作品验证。
+- AI 归因为可选的归纳层，本地归因与建议在未配置 DeepSeek 时也能完整使用。
