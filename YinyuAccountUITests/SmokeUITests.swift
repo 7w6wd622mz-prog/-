@@ -192,10 +192,12 @@ final class SmokeUITests: XCTestCase {
             playsField.typeText("42000")
             sleep(1)
             attach("07_predict_3_backfill_filled")
-            let saveBtn = app.buttons["backfill_save"].firstMatch
-            if !saveBtn.isHittable {
+            let saveBtn = app.descendants(matching: .any).matching(identifier: "backfill_save").firstMatch
+            var saveTries = 0
+            while !saveBtn.isHittable && saveTries < 4 {
                 app.swipeUp()
                 sleep(1)
+                saveTries += 1
             }
             saveBtn.tap()
             XCTAssertTrue(app.navigationBars["作品数据预测"].waitForExistence(timeout: 8), "保存回填后未返回预测页")

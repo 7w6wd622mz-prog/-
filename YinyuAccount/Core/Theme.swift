@@ -276,6 +276,7 @@ struct GlassCard<Content: View>: View {
 
 struct IconBadge: View {
     let systemName: String
+    /// 兼容旧调用方传入的强调渐变；v1.4 统一为黑金徽章（深色玻璃底 + 金线 + 金图标），避免整块亮金
     var gradient: LinearGradient = Theme.purpleGradient
     var size: CGFloat = 34
 
@@ -285,21 +286,19 @@ struct IconBadge: View {
             .foregroundStyle(Theme.goldLight)
             .frame(width: size, height: size)
             .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .fill(Color(white: 0.085))
-                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .fill(gradient)
-                        .opacity(0.26)
-                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.clear], startPoint: .top, endPoint: .bottom))
-                }
+                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.135, green: 0.125, blue: 0.105), Color(red: 0.068, green: 0.068, blue: 0.072)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .strokeBorder(Theme.gold.opacity(0.36), lineWidth: 1)
+                    .strokeBorder(Theme.gold.opacity(0.38), lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.35), radius: 5, x: 0, y: 3)
+            .shadow(color: Color.black.opacity(0.32), radius: 4, x: 0, y: 2)
     }
 }
 
