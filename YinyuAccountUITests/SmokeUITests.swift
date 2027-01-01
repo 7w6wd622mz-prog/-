@@ -204,10 +204,10 @@ final class SmokeUITests: XCTestCase {
             // 回填后待回填提示应消失
             let pendingStillVisible = app.staticTexts["有 1 条预测待回填"].waitForExistence(timeout: 2)
             XCTAssertFalse(pendingStillVisible, "回填后顶部待回填提示应消失")
-            // 滚动到预测记录，确认新回填的实际播放（42000 → 4.2万）已显示
+            // 滚动到预测记录，确认新回填的实际播放（42000 → 4.2万）已显示在屏内再截图
             let actualText = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "实际播放 4.2万")).firstMatch
             var recordTries = 0
-            while !actualText.exists && recordTries < 9 {
+            while !actualText.isHittable && recordTries < 12 {
                 app.swipeUp()
                 sleep(1)
                 recordTries += 1
