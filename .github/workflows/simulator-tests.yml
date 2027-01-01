@@ -107,12 +107,14 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b || true
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" com.ranyu.yinyuaccount -session_valid NO
-          sleep 4
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/00_splash.png"
+          sleep 9
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/01_login.png"
           xcrun simctl terminate "$UDID" com.ranyu.yinyuaccount || true
           sleep 1
           xcrun simctl launch "$UDID" com.ranyu.yinyuaccount -session_valid YES
-          sleep 4
+          sleep 12
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/sim-shots/02_dashboard.png"
           xcrun simctl terminate "$UDID" com.ranyu.yinyuaccount || true
           ls -la "$GITHUB_WORKSPACE/sim-shots"

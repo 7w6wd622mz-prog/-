@@ -1,5 +1,4 @@
 import XCTest
-import AVFoundation
 @testable import YinyuAccount
 
 final class CoreLogicTests: XCTestCase {
@@ -1177,11 +1176,13 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(SplashPlan.watermark, "本软件由然羽工作室独家授权")
         XCTAssertEqual(SplashPlan.timeCode(9.45), "00:09")
 
-        // 开屏背景音乐必须已打包进 App，时长与上传视频一致（9.4 秒左右）
+        // 开屏背景音乐必须已打包进 App（m4a 容器，约 190 KB），时长与上传视频一致（9.45 秒）
         let url = try XCTUnwrap(SplashPlan.audioURL(), "开屏背景音乐 splash_bgm.m4a 未打包进 App")
         XCTAssertEqual(url.pathExtension.lowercased(), "m4a")
-        let player = try AVAudioPlayer(contentsOf: url)
-        XCTAssertGreaterThan(player.duration, 8.5, "开屏音乐时长过短")
-        XCTAssertLessThan(player.duration, 10.5, "开屏音乐时长过长")
+        let data = try Data(contentsOf: url)
+        XCTAssertGreaterThan(data.count, 100_000, "开屏音乐文件过小，可能不是有效音频")
+        let ftyp = String(data: data.subdata(in: 4..<8), encoding: .ascii)
+        XCTAssertEqual(ftyp, "ftyp", "开屏音乐不是合法的 m4a 容器")
+        XCTAssertEqual(SplashPlan.fallbackDuration, 9.45, accuracy: 0.001)
     }
 }

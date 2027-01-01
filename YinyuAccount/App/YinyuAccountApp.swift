@@ -78,7 +78,12 @@ final class AppState: ObservableObject {
 struct RootView: View {
     @EnvironmentObject private var app: AppState
     /// 每次冷启动先展示开屏（动画与 9.45 秒背景音乐同步；右上角可跳过）
-    @State private var showSplash = true
+    @State private var showSplash: Bool
+
+    init() {
+        // 单元测试宿主 App 不展示开屏，避免干扰单元测试
+        _showSplash = State(initialValue: !SplashPlan.isRunningUnitTests)
+    }
 
     var body: some View {
         ZStack {

@@ -3,57 +3,65 @@ import AVFoundation
 
 // MARK: - 开屏背景音乐控制器（与动画共用同一条时间轴）
 
-final class SplashAudioController: NSObject, ObservableObject, AVAudioPlayerDelegate {
-    /// 音频真实时长（资源无法加载时使用兜底 9.45 秒；动画总时长与它一致）
-    let duration: Double
-    /// 是否成功加载到音频资源
-    let hasAudio: Bool
+final class SplashAudioController: ObservableObject {
+    /// 动画总时长：与打包的 9 秒视频音轨一致（9.45 秒）
+    let duration: Double = SplashPlan.fallbackDuration
     var onFinish: (() -> Void)?
 
-    private var player: AVAudioPlayer?
+    private var player: AVPlayer?
+    private var endObserver: NSObjectProtocol?
     private var startWall: Date?
     private var fallbackWork: DispatchWorkItem?
     private var didFinish = false
 
-    override init() {
-        var d = SplashPlan.fallbackDuration
-        var loaded: AVAudioPlayer?
-        if let url = SplashPlan.audioURL() {
-            loaded = try? AVAudioPlayer(contentsOf: url)
-            if let p = loaded, p.duration > 0.5 { d = p.duration }
-        }
-        self.player = loaded
-        self.duration = d
-        self.hasAudio = loaded != nil
-        super.init()
-        self.player?.delegate = self
+    /// 只在真机播放：UI 自动化测试、单元测试宿主与模拟器（CI 无音频设备）都不启动声音，避免阻塞
+    private var shouldPlaySound: Bool {
+        if Theme.isUITestRun || SplashPlan.isRunningUnitTests { return false }
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return true
+        #endif
     }
-
-    /// UI 自动化测试时不开声音，避免干扰测试与等待界面空闲
-    private var shouldPlaySound: Bool { !Theme.isUITestRun }
 
     func start() {
         guard startWall == nil else { return }
         startWall = Date()
-        if shouldPlaySound, let p = player {
-            let session = AVAudioSession.sharedInstance()
-            // ambient：尊重静音开关，且不打断用户正在播放的音乐
-            try? session.setCategory(.ambient, options: [.mixWithOthers])
-            try? session.setActive(true)
-            p.numberOfLoops = 0
-            p.prepareToPlay()
-            p.play()
-        }
-        // 兜底：音频播放失败 / 被系统打断时也能在相同时长结束
+        // 兜底：音频不可用 / 被系统打断时也在相同时长结束（真机正常时由音频播放完成通知精确触发）
         let work = DispatchWorkItem { [weak self] in self?.finishOnce() }
         fallbackWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.15, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.35, execute: work)
+        guard shouldPlaySound, let url = SplashPlan.audioURL() else { return }
+        startPlayer(url: url)
     }
 
-    /// 已播放时长：优先取音频播放器真实进度，让动画与声音严格同步
+    /// AVPlayer 创建与 play() 都是非阻塞的，不会卡住启动主线程
+    private func startPlayer(url: URL) {
+        let session = AVAudioSession.sharedInstance()
+        // ambient：尊重静音开关，且不打断用户正在播放的音乐
+        try? session.setCategory(.ambient, options: [.mixWithOthers])
+        try? session.setActive(true)
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        p.actionAtItemEnd = .pause
+        player = p
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+        ) { [weak self] _ in
+            self?.finishOnce()
+        }
+        p.play()
+        // 以真正开始播放的时刻作为动画零点，让动画与声音同时起步
+        startWall = Date()
+    }
+
+    /// 已播放时长：优先取音频播放器的真实进度（currentTime），确保动画与声音严格同步
     func elapsed(at date: Date) -> Double {
-        if shouldPlaySound, let p = player, p.isPlaying {
-            return min(max(p.currentTime, 0), duration)
+        if shouldPlaySound, let p = player {
+            let t = p.currentTime().seconds
+            if t.isFinite, t > 0.0005 {
+                return min(max(t, 0), duration)
+            }
         }
         guard let s = startWall else { return 0 }
         return min(max(date.timeIntervalSince(s), 0), duration)
@@ -62,9 +70,13 @@ final class SplashAudioController: NSObject, ObservableObject, AVAudioPlayerDele
     func stop() {
         fallbackWork?.cancel()
         fallbackWork = nil
+        if let ob = endObserver {
+            NotificationCenter.default.removeObserver(ob)
+            endObserver = nil
+        }
         if let p = player {
-            p.stop()
-            p.delegate = nil
+            p.pause()
+            p.replaceCurrentItem(with: nil)
             player = nil
         }
         if shouldPlaySound {
@@ -78,10 +90,6 @@ final class SplashAudioController: NSObject, ObservableObject, AVAudioPlayerDele
         let callback = onFinish
         stop()
         DispatchQueue.main.async { callback?() }
-    }
-
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        DispatchQueue.main.async { [weak self] in self?.finishOnce() }
     }
 }
 

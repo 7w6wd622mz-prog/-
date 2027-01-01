@@ -41,6 +41,11 @@ enum SplashPlan {
         0.64, 0.59, 0.53, 0.50, 0.50, 0.37, 0.28, 0.22, 0.13, 0.03
     ]
 
+    /// 是否运行在单元测试宿主 App 中（此时不展示开屏，避免干扰单元测试）
+    static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     // MARK: 资源定位
 
     /// 在 App 包内查找开屏音频（兼容资源位于根目录或子目录两种打包方式）
