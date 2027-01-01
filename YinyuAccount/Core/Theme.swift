@@ -16,81 +16,91 @@ enum Theme {
         !isUITestRun && !reduceMotion
     }
 
-    // MARK: 色板（黑金：黑色为主，金色为辅）
+    // MARK: 色板（曜石黑 · 香槟金：黑与银白为主，金色只做点睛）
 
-    static let bg = Color(red: 0.024, green: 0.022, blue: 0.020)          // #060605
-    static let bgDeep = Color(red: 0.008, green: 0.008, blue: 0.008)      // #020202
-    static let bgSoft = Color(red: 0.071, green: 0.063, blue: 0.051)      // #12100D
+    static let bg = Color(red: 0.020, green: 0.020, blue: 0.022)          // #050506
+    static let bgDeep = Color(red: 0.006, green: 0.006, blue: 0.007)      // #020202
+    static let bgSoft = Color(red: 0.070, green: 0.070, blue: 0.074)      // #121213
 
-    // 主金色（辅元素 / 强调色）
-    static let gold = Color(red: 0.91, green: 0.76, blue: 0.42)           // #E8C26B
-    static let goldLight = Color(red: 0.97, green: 0.89, blue: 0.69)      // #F7E3B0
-    static let goldDeep = Color(red: 0.69, green: 0.53, blue: 0.23)       // #B0873B
+    // 香槟金（低饱和，只用于关键强调 / 细边 / 选中态）
+    static let gold = Color(red: 0.82, green: 0.69, blue: 0.44)           // #D1B070
+    static let goldLight = Color(red: 0.94, green: 0.86, blue: 0.68)      // #F0DBAD
+    static let goldDeep = Color(red: 0.58, green: 0.45, blue: 0.25)       // #947340
 
-    static let card = Color(red: 0.086, green: 0.078, blue: 0.063).opacity(0.80)
-    static let cardStroke = gold.opacity(0.26)
+    // 冷银白（第二辅助色：大面积层次、次级强调、图表主色）
+    static let silver = Color(red: 0.82, green: 0.84, blue: 0.87)         // #D1D6DE
+    static let silverDim = Color(red: 0.55, green: 0.57, blue: 0.60)      // #8C9199
 
-    // 兼容旧调用名：主强调色统一指向金色系，页面不再出现紫色
+    // 卡片：中性炭黑 + 细白边
+    static let card = Color(red: 0.078, green: 0.078, blue: 0.082).opacity(0.78)
+    static let cardStroke = Color.white.opacity(0.08)
+
+    // 兼容旧调用名：主强调色统一指向香槟金（页面不再出现紫色）
     static let purple = gold
     static let purpleLight = goldLight
     static let purpleDim = goldDeep
 
-    // 辅助色：香槟金 / 古铜金 / 银灰；薄荷绿只用于「正向 / 健康」状态
-    static let pink = Color(red: 0.93, green: 0.78, blue: 0.56)           // 香槟金 #EDC78F
-    static let peach = Color(red: 0.86, green: 0.64, blue: 0.40)          // 古铜金 #DBA366
-    static let sky = Color(red: 0.76, green: 0.78, blue: 0.82)            // 银灰 #C2C7D1
+    // 旧辅助色名保留，但色值改为银白 / 暖灰，避免大面积金色
+    static let pink = silver                                              // 银白 #D1D6DE
+    static let peach = Color(red: 0.62, green: 0.61, blue: 0.59)          // 暖灰
+    static let sky = Color(red: 0.72, green: 0.75, blue: 0.80)            // 银灰
     static let mint = Color(red: 0.47, green: 0.86, blue: 0.70)           // 状态绿
 
-    static let textPrimary = Color(red: 0.96, green: 0.94, blue: 0.89)    // 暖白
-    static let textSecondary = Color(red: 0.72, green: 0.68, blue: 0.59)
-    static let textTertiary = Color(red: 0.52, green: 0.48, blue: 0.40)
+    static let textPrimary = Color(red: 0.95, green: 0.95, blue: 0.94)    // 暖白
+    static let textSecondary = Color(red: 0.70, green: 0.70, blue: 0.71)
+    static let textTertiary = Color(red: 0.46, green: 0.46, blue: 0.47)
 
     static let green = Color(red: 0.34, green: 0.86, blue: 0.68)
-    static let amber = Color(red: 0.98, green: 0.74, blue: 0.36)
-    static let red = Color(red: 0.97, green: 0.44, blue: 0.52)
-    static let blue = Color(red: 0.70, green: 0.76, blue: 0.86)
+    static let amber = Color(red: 0.97, green: 0.73, blue: 0.38)
+    static let red = Color(red: 0.96, green: 0.44, blue: 0.50)
+    static let blue = Color(red: 0.66, green: 0.74, blue: 0.86)
 
     // MARK: 渐变
 
     static let bgGradient = LinearGradient(
         colors: [
-            Color(red: 0.016, green: 0.016, blue: 0.016),
-            Color(red: 0.071, green: 0.059, blue: 0.039),
-            Color(red: 0.047, green: 0.043, blue: 0.035),
-            Color(red: 0.008, green: 0.008, blue: 0.008)
+            Color(red: 0.016, green: 0.016, blue: 0.018),
+            Color(red: 0.036, green: 0.035, blue: 0.034),
+            Color(red: 0.024, green: 0.024, blue: 0.026),
+            Color(red: 0.006, green: 0.006, blue: 0.007)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
+    /// 高光金：仅用于进度条、评分环、极少数强调高光
     static let goldGradient = LinearGradient(
-        colors: [Color(red: 0.94, green: 0.80, blue: 0.47), Color(red: 0.69, green: 0.53, blue: 0.23)],
+        colors: [Color(red: 0.90, green: 0.79, blue: 0.56), Color(red: 0.62, green: 0.49, blue: 0.27)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
-    static let purpleGradient = goldGradient
+    /// 暗金渐变：选中态 / 大面积填充（金色收在暗部，只留识别度）
+    static let purpleGradient = LinearGradient(
+        colors: [Color(red: 0.27, green: 0.225, blue: 0.15), Color(red: 0.105, green: 0.095, blue: 0.078)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
 
     static let sunsetGradient = LinearGradient(
-        colors: [goldLight, gold, goldDeep],
+        colors: [Color(red: 0.90, green: 0.79, blue: 0.57), Color(red: 0.68, green: 0.54, blue: 0.31)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
     static let candyGradient = LinearGradient(
-        colors: [pink, gold, goldDeep],
+        colors: [Color(red: 0.86, green: 0.87, blue: 0.88), Color(red: 0.68, green: 0.56, blue: 0.34)],
         startPoint: .leading, endPoint: .trailing
     )
 
     static let mintGradient = LinearGradient(
-        colors: [mint, Color(red: 0.76, green: 0.82, blue: 0.76)],
+        colors: [mint, Color(red: 0.72, green: 0.82, blue: 0.77)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
     static let glassStroke = LinearGradient(
-        colors: [Color.white.opacity(0.30), gold.opacity(0.24), Color.white.opacity(0.04)],
+        colors: [Color.white.opacity(0.20), Color.white.opacity(0.07), gold.opacity(0.10)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 }
 
-// MARK: - 背景（黑金微光 + 星屑）
+// MARK: - 背景（黑曜石底色 + 冷银微光 + 少量星屑）
 
 struct AppBackground: View {
     var particles: Bool = true
@@ -112,50 +122,49 @@ struct AppBackground: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
-            LinearGradient(colors: [Color.clear, Color.black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [Color.clear, Color.black.opacity(0.30)], startPoint: .center, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
     }
 }
 
-/// 静态微光：低动效/UI 测试模式下仍有黑金层次
+/// 静态微光：以冷银白为主，只保留极淡的暖金点缀
 struct StaticAurora: View {
     var body: some View {
         ZStack {
-            RadialGradient(colors: [Theme.gold.opacity(0.16), .clear], center: UnitPoint(x: 0.86, y: 0.06), startRadius: 8, endRadius: 320)
-            RadialGradient(colors: [Theme.goldDeep.opacity(0.14), .clear], center: UnitPoint(x: 0.06, y: 0.26), startRadius: 8, endRadius: 290)
-            RadialGradient(colors: [Theme.gold.opacity(0.07), .clear], center: UnitPoint(x: 0.82, y: 0.70), startRadius: 8, endRadius: 330)
-            RadialGradient(colors: [Theme.goldLight.opacity(0.06), .clear], center: UnitPoint(x: 0.12, y: 0.94), startRadius: 8, endRadius: 300)
-            RadialGradient(colors: [Theme.goldDeep.opacity(0.05), .clear], center: UnitPoint(x: 0.5, y: 0.45), startRadius: 8, endRadius: 240)
+            RadialGradient(colors: [Color.white.opacity(0.060), .clear], center: UnitPoint(x: 0.82, y: 0.05), startRadius: 10, endRadius: 360)
+            RadialGradient(colors: [Theme.silver.opacity(0.050), .clear], center: UnitPoint(x: 0.08, y: 0.30), startRadius: 10, endRadius: 320)
+            RadialGradient(colors: [Theme.gold.opacity(0.050), .clear], center: UnitPoint(x: 0.88, y: 0.74), startRadius: 10, endRadius: 280)
+            RadialGradient(colors: [Color.white.opacity(0.026), .clear], center: UnitPoint(x: 0.18, y: 0.94), startRadius: 10, endRadius: 320)
         }
     }
 }
 
-/// 缓慢漂移的金色微光光斑
+/// 缓慢漂移的极光：冷银白雾 + 一缕暗金
 struct AuroraField: View {
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let blobs: [(Color, CGFloat, CGFloat, CGFloat, Double)] = [
-                    (Theme.gold, 0.86, 0.08, 250, 0.16),
-                    (Theme.goldDeep, 0.08, 0.26, 230, 0.13),
-                    (Theme.goldLight, 0.82, 0.70, 250, 0.10),
-                    (Theme.goldDeep, 0.12, 0.94, 250, 0.14),
-                    (Theme.gold, 0.48, 0.48, 190, 0.09)
+                let blobs: [(Color, CGFloat, CGFloat, CGFloat, Double, Double)] = [
+                    (Color.white, 0.82, 0.07, 270, 0.11, 0.085),
+                    (Theme.silver, 0.10, 0.28, 250, 0.09, 0.065),
+                    (Theme.gold, 0.87, 0.72, 240, 0.10, 0.10),
+                    (Theme.silver, 0.14, 0.93, 270, 0.08, 0.055),
+                    (Theme.goldDeep, 0.50, 0.48, 200, 0.07, 0.045)
                 ]
-                context.addFilter(.blur(radius: 55))
+                context.addFilter(.blur(radius: 62))
                 for (i, b) in blobs.enumerated() {
                     let phase = Double(i) * 1.7
-                    let cx = size.width * b.1 + CGFloat(sin(t * b.4 + phase)) * 58
-                    let cy = size.height * b.2 + CGFloat(cos(t * b.4 * 0.8 + phase * 1.3)) * 72
+                    let cx = size.width * b.1 + CGFloat(sin(t * b.4 + phase)) * 56
+                    let cy = size.height * b.2 + CGFloat(cos(t * b.4 * 0.8 + phase * 1.3)) * 68
                     let radius = b.3
                     let rect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
                     context.fill(
                         Path(ellipseIn: rect),
                         with: .radialGradient(
-                            Gradient(colors: [b.0.opacity(0.34), b.0.opacity(0.0)]),
+                            Gradient(colors: [b.0.opacity(b.5), b.0.opacity(0.0)]),
                             center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: radius
                         )
                     )
@@ -165,15 +174,15 @@ struct AuroraField: View {
     }
 }
 
-/// 星屑粒子：四角星芒与细小光点（无音符）
+/// 星屑：以银白微尘为主、偶尔一颗淡金四角星（无音符）
 struct ParticleField: View {
-    var count: Int = 26
+    var count: Int = 14
     var animate: Bool = true
 
     var body: some View {
         Group {
             if animate && Theme.motionEnabled {
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                     Canvas { context, size in
                         draw(context: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }
@@ -187,21 +196,22 @@ struct ParticleField: View {
     }
 
     private func draw(context: inout GraphicsContext, size: CGSize, t: Double) {
-        let palette: [Color] = [Theme.gold, Theme.goldLight, Theme.pink, Theme.sky]
         let span = size.height + 70
         for i in 0..<count {
             let seed = Double(i) * 12.9898
             let x0 = (sin(seed) * 0.5 + 0.5) * size.width
             let y0 = (cos(seed * 1.7) * 0.5 + 0.5) * size.height
             let speed = 0.15 + abs(sin(seed * 2.3)) * 0.35
-            let drift = sin(t * speed + seed) * 20
-            let rise = (t * (5 + speed * 12)).truncatingRemainder(dividingBy: span)
+            let drift = sin(t * speed * 0.7 + seed) * 16
+            let rise = (t * (3 + speed * 7)).truncatingRemainder(dividingBy: span)
             let y = (y0 - rise + span * 2).truncatingRemainder(dividingBy: span) - 35
-            let color = palette[i % palette.count]
-            let alpha = 0.08 + abs(cos(t * 0.6 + seed)) * 0.24
-            if i % 4 == 0 {
-                // 四角星芒
-                let r = 2.2 + abs(sin(seed * 2.1)) * 2.4
+            // 每 5 颗里只留 1 颗淡金，其余为银白 / 冷灰
+            let isGold = i % 5 == 4
+            let color = isGold ? Theme.gold : (i % 2 == 0 ? Color.white : Theme.sky)
+            let alpha: Double = (isGold ? 0.14 : 0.08) + abs(cos(t * 0.5 + seed)) * (isGold ? 0.14 : 0.11)
+            if i % 3 == 0 {
+                // 四角星芒（更小、更克制）
+                let r = 1.6 + abs(sin(seed * 2.1)) * 1.6
                 let c = CGPoint(x: x0 + drift, y: y)
                 var path = Path()
                 path.move(to: CGPoint(x: c.x, y: c.y - r))
@@ -209,9 +219,9 @@ struct ParticleField: View {
                 path.addQuadCurve(to: CGPoint(x: c.x, y: c.y + r), control: CGPoint(x: c.x + r * 0.2, y: c.y + r * 0.2))
                 path.addQuadCurve(to: CGPoint(x: c.x - r, y: c.y), control: CGPoint(x: c.x - r * 0.2, y: c.y + r * 0.2))
                 path.addQuadCurve(to: CGPoint(x: c.x, y: c.y - r), control: CGPoint(x: c.x - r * 0.2, y: c.y - r * 0.2))
-                context.fill(path, with: .color(color.opacity(min(1, alpha + 0.08))))
+                context.fill(path, with: .color(color.opacity(min(1, alpha + 0.04))))
             } else {
-                let radius = 1.0 + abs(sin(seed * 3.1)) * 1.6
+                let radius = 0.7 + abs(sin(seed * 3.1)) * 1.0
                 let rect = CGRect(x: x0 + drift, y: y, width: radius * 2, height: radius * 2)
                 context.fill(Path(ellipseIn: rect), with: .color(color.opacity(alpha)))
             }
@@ -240,7 +250,7 @@ struct GlassCard<Content: View>: View {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.10), Color.clear, Theme.purple.opacity(0.08)],
+                                colors: [Color.white.opacity(0.06), Color.clear, Color.black.opacity(0.12)],
                                 startPoint: .topLeading, endPoint: .bottomTrailing
                             )
                         )
@@ -252,15 +262,15 @@ struct GlassCard<Content: View>: View {
             )
             .overlay(alignment: .topLeading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.32))
-                    .frame(width: 46, height: 1.6)
-                    .blur(radius: 0.5)
+                    .fill(Color.white.opacity(0.24))
+                    .frame(width: 40, height: 1.2)
+                    .blur(radius: 0.4)
                     .padding(.leading, 24)
                     .padding(.top, 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: glow.opacity(0.16), radius: 18, x: 0, y: 10)
-            .shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 4)
+            .shadow(color: glow.opacity(0.055), radius: 14, x: 0, y: 8)
+            .shadow(color: Color.black.opacity(0.42), radius: 12, x: 0, y: 6)
     }
 }
 
@@ -272,17 +282,24 @@ struct IconBadge: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.goldLight)
             .frame(width: size, height: size)
             .background(
-                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .fill(gradient)
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                        .fill(Color(white: 0.085))
+                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                        .fill(gradient)
+                        .opacity(0.26)
+                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                        .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.clear], startPoint: .top, endPoint: .bottom))
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                    .strokeBorder(Theme.gold.opacity(0.36), lineWidth: 1)
             )
-            .shadow(color: Theme.purple.opacity(0.35), radius: 8, x: 0, y: 4)
+            .shadow(color: Color.black.opacity(0.35), radius: 5, x: 0, y: 3)
     }
 }
 
@@ -328,25 +345,41 @@ private struct PrimaryButtonBody: View {
     var body: some View {
         configuration.label
             .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(disabled ? Theme.textTertiary : Theme.goldLight)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(disabled ? AnyShapeStyle(Theme.purpleDim.opacity(0.5)) : AnyShapeStyle(Theme.purpleGradient))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: disabled
+                                    ? [Color(white: 0.11), Color(white: 0.075)]
+                                    : [Color(red: 0.17, green: 0.145, blue: 0.10), Color(red: 0.075, green: 0.07, blue: 0.062)],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                        )
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Theme.gold.opacity(disabled ? 0 : (configuration.isPressed ? 0.18 : 0.07)))
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
-                        LinearGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom),
+                        LinearGradient(
+                            colors: disabled
+                                ? [Color.white.opacity(0.10), Color.white.opacity(0.05)]
+                                : [Theme.goldLight.opacity(0.62), Theme.gold.opacity(0.24)],
+                            startPoint: .top, endPoint: .bottom
+                        ),
                         lineWidth: 1
                     )
             )
             .overlay(
                 GeometryReader { geo in
                     if Theme.motionEnabled && !disabled {
-                        LinearGradient(colors: [Color.clear, Color.white.opacity(0.32), Color.clear], startPoint: .top, endPoint: .bottom)
-                            .frame(width: 46, height: geo.size.height * 2.4)
+                        LinearGradient(colors: [Color.clear, Color.white.opacity(0.16), Color.clear], startPoint: .top, endPoint: .bottom)
+                            .frame(width: 42, height: geo.size.height * 2.4)
                             .rotationEffect(.degrees(22))
                             .offset(x: sweep ? geo.size.width + 60 : -80, y: -geo.size.height * 0.7)
                             .blendMode(.plusLighter)
@@ -355,13 +388,13 @@ private struct PrimaryButtonBody: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .allowsHitTesting(false)
             )
-            .shadow(color: Theme.purple.opacity(disabled ? 0 : 0.5), radius: 16, x: 0, y: 8)
-            .shadow(color: Theme.pink.opacity(disabled ? 0 : 0.18), radius: 8, x: 0, y: 2)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .shadow(color: Theme.gold.opacity(disabled ? 0 : 0.16), radius: 10, x: 0, y: 4)
+            .shadow(color: Color.black.opacity(0.38), radius: 10, x: 0, y: 5)
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
             .onAppear {
                 guard Theme.motionEnabled, !disabled else { return }
-                withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false).delay(0.6)) {
+                withAnimation(.linear(duration: 4.2).repeatForever(autoreverses: false).delay(0.8)) {
                     sweep = true
                 }
             }
@@ -372,14 +405,17 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .foregroundStyle(Theme.textPrimary)
+            .foregroundStyle(configuration.isPressed ? Theme.goldLight : Theme.textPrimary)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [Theme.purple.opacity(configuration.isPressed ? 0.4 : 0.24), Theme.pink.opacity(configuration.isPressed ? 0.22 : 0.12)],
+                            colors: [
+                                Color.white.opacity(configuration.isPressed ? 0.15 : 0.08),
+                                Color.white.opacity(configuration.isPressed ? 0.10 : 0.04)
+                            ],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         )
                     )
@@ -388,7 +424,7 @@ struct SecondaryButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .strokeBorder(Theme.glassStroke, lineWidth: 1)
             )
-            .shadow(color: Theme.purple.opacity(0.18), radius: 8, x: 0, y: 4)
+            .shadow(color: Color.black.opacity(0.30), radius: 6, x: 0, y: 3)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
@@ -405,8 +441,8 @@ struct SectionTitle: View {
             HStack(spacing: 8) {
                 Capsule()
                     .fill(Theme.sunsetGradient)
-                    .frame(width: 4, height: 18)
-                    .shadow(color: Theme.pink.opacity(0.5), radius: 4)
+                    .frame(width: 3, height: 16)
+                    .shadow(color: Theme.gold.opacity(0.28), radius: 2)
                 Text(title)
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.textPrimary)
@@ -429,14 +465,19 @@ struct TagChip: View {
     var body: some View {
         Text(text)
             .font(.caption.weight(selected ? .semibold : .regular))
-            .foregroundStyle(selected ? .white : Theme.textSecondary)
+            .foregroundStyle(selected ? Theme.goldLight : Theme.textSecondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
                 Capsule()
-                    .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Theme.purple.opacity(0.15)))
+                    .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Color.white.opacity(0.045)))
             )
-            .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.glassStroke) : AnyShapeStyle(Theme.cardStroke), lineWidth: 1))
+            .overlay(
+                Capsule().strokeBorder(
+                    selected ? AnyShapeStyle(Theme.gold.opacity(0.42)) : AnyShapeStyle(Color.white.opacity(0.08)),
+                    lineWidth: 1
+                )
+            )
     }
 }
 
@@ -445,7 +486,7 @@ struct StatTile: View {
     let value: String
     var hint: String? = nil
     var icon: String? = nil
-    var accent: Color = Theme.purpleLight
+    var accent: Color = Theme.gold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -453,10 +494,10 @@ struct StatTile: View {
                 if let icon = icon {
                     Image(systemName: icon)
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(accent)
                         .frame(width: 22, height: 22)
-                        .background(accent.opacity(0.35), in: Circle())
-                        .overlay(Circle().stroke(accent.opacity(0.55), lineWidth: 1))
+                        .background(accent.opacity(0.14), in: Circle())
+                        .overlay(Circle().stroke(accent.opacity(0.34), lineWidth: 1))
                 }
                 Text(title)
                     .font(.caption)
@@ -481,13 +522,13 @@ struct StatTile: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card)
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(LinearGradient(colors: [accent.opacity(0.16), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: [accent.opacity(0.09), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing))
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.07), Color.clear], startPoint: .top, endPoint: .center))
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.055), Color.clear], startPoint: .top, endPoint: .center))
             }
         )
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1))
-        .shadow(color: accent.opacity(0.14), radius: 10, x: 0, y: 5)
+        .shadow(color: Color.black.opacity(0.32), radius: 10, x: 0, y: 5)
     }
 }
 
@@ -502,17 +543,19 @@ struct EmptyStateView: View {
         VStack(spacing: 14) {
             ZStack {
                 if Theme.motionEnabled {
-                    PulseRings(color: Theme.purpleLight)
+                    PulseRings(color: Theme.gold.opacity(0.8))
                         .frame(width: 74, height: 74)
                 }
                 Circle()
-                    .fill(Theme.purpleGradient)
+                    .fill(Color(white: 0.085))
                     .frame(width: 66, height: 66)
-                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: Theme.purple.opacity(0.55), radius: 16, x: 0, y: 6)
+                    .overlay(Circle().fill(Theme.purpleGradient).opacity(0.6))
+                    .overlay(Circle().stroke(Theme.gold.opacity(0.42), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 5)
+                    .shadow(color: Theme.gold.opacity(0.10), radius: 10)
                 Image(systemName: icon)
                     .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.goldLight)
             }
             Text(title)
                 .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -640,8 +683,8 @@ struct RollingNumber: View {
 struct AnimatedProgressBar: View {
     let value: Double          // 0~1
     var height: CGFloat = 8
-    var gradient: LinearGradient = Theme.purpleGradient
-    var track: Color = Theme.purple.opacity(0.15)
+    var gradient: LinearGradient = Theme.goldGradient
+    var track: Color = Color.white.opacity(0.07)
     @State private var shown: Double = 0
 
     var body: some View {
@@ -654,12 +697,12 @@ struct AnimatedProgressBar: View {
                     .frame(width: geo.size.width * clamped)
                     .overlay(alignment: .top) {
                         Capsule()
-                            .fill(Color.white.opacity(0.35))
-                            .frame(height: max(1, height * 0.28))
+                            .fill(Color.white.opacity(0.28))
+                            .frame(height: max(1, height * 0.26))
                             .padding(.horizontal, height * 0.6)
                             .padding(.top, height * 0.16)
                     }
-                    .shadow(color: Theme.purple.opacity(0.45), radius: 6, x: 0, y: 2)
+                    .shadow(color: Theme.gold.opacity(0.28), radius: 5, x: 0, y: 2)
                     .opacity(clamped > 0 ? 1 : 0)
             }
         }
@@ -700,16 +743,16 @@ struct PulseDot: View {
 
 /// 呼吸光环（空状态 / Logo 装饰）
 struct PulseRings: View {
-    var color: Color = Theme.purpleLight
+    var color: Color = Theme.goldLight
     @State private var animate = false
 
     var body: some View {
         ZStack {
             ForEach(0..<2, id: \.self) { i in
                 Circle()
-                    .stroke(color.opacity(0.55), lineWidth: 1.2)
+                    .stroke(color.opacity(0.34), lineWidth: 1.1)
                     .scaleEffect(animate ? 1.55 : 0.78)
-                    .opacity(animate ? 0 : 0.75)
+                    .opacity(animate ? 0 : 0.6)
                     .animation(
                         Theme.motionEnabled ? .easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(Double(i) * 1.2) : nil,
                         value: animate
@@ -789,7 +832,7 @@ struct GlassSegmentedPicker: View {
                 } label: {
                     Text(options[idx])
                         .font(.system(size: 13, weight: selection == idx ? .semibold : .regular, design: .rounded))
-                        .foregroundStyle(selection == idx ? .white : Theme.textSecondary)
+                        .foregroundStyle(selection == idx ? Theme.textPrimary : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background(
@@ -797,7 +840,8 @@ struct GlassSegmentedPicker: View {
                                 if selection == idx {
                                     Capsule()
                                         .fill(accent)
-                                        .shadow(color: Theme.purple.opacity(0.45), radius: 8, x: 0, y: 3)
+                                        .overlay(Capsule().strokeBorder(Theme.gold.opacity(0.42), lineWidth: 1))
+                                        .shadow(color: Color.black.opacity(0.35), radius: 5, x: 0, y: 2)
                                         .matchedGeometryEffect(id: "glassSeg", in: ns)
                                 }
                             }
@@ -807,8 +851,8 @@ struct GlassSegmentedPicker: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(Theme.bgDeep.opacity(0.55)))
-        .overlay(Capsule().strokeBorder(Theme.glassStroke, lineWidth: 1))
+        .background(Capsule().fill(Color.black.opacity(0.42)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
     }
 }
 
@@ -862,10 +906,10 @@ struct ScoreRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Theme.purple.opacity(0.14), lineWidth: 13)
+                .stroke(Color.white.opacity(0.06), lineWidth: 13)
             Circle()
                 .stroke(
-                    LinearGradient(colors: [Theme.pink.opacity(0.35), Theme.sky.opacity(0.25), Theme.purple.opacity(0.12)],
+                    LinearGradient(colors: [Color.white.opacity(0.14), Theme.gold.opacity(0.18), Color.white.opacity(0.04)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1
                 )
@@ -874,13 +918,13 @@ struct ScoreRing: View {
                 .trim(from: 0, to: max(0.001, animated / 100))
                 .stroke(
                     AngularGradient(
-                        colors: [Theme.pink, Theme.purple, color, Theme.sky, Theme.pink],
+                        colors: [color, Theme.goldLight, color, Theme.silver.opacity(0.75), color],
                         center: .center, angle: .degrees(spin)
                     ),
                     style: StrokeStyle(lineWidth: 13, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .shadow(color: color.opacity(0.5), radius: 9)
+                .shadow(color: color.opacity(0.32), radius: 7)
             GeometryReader { geo in
                 let w = min(geo.size.width, geo.size.height)
                 let r = w / 2

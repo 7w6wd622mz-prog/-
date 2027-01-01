@@ -4,6 +4,7 @@ struct PredictionView: View {
     @EnvironmentObject private var app: AppState
 
     @State private var title = ""
+    @State private var copyText = ""
     @State private var topicsText = ""
     @State private var scene = Scene.clingyPuppy.rawValue
     @State private var emotion = EmotionTag.cute.rawValue
@@ -22,6 +23,7 @@ struct PredictionView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                pendingBanner
                 formCard
                 if let errorText = errorText {
                     GlassCard {
@@ -50,13 +52,55 @@ struct PredictionView: View {
         .task(id: app.dataVersion) { load() }
     }
 
+    // MARK: 待回填快捷入口
+
+    private var pendingPredictions: [PredictionRecord] {
+        predictions.filter { $0.status == "pending" }
+    }
+
+    @ViewBuilder private var pendingBanner: some View {
+        if let latest = pendingPredictions.first {
+            GlassCard(padding: 14, glow: Theme.gold) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.badge.exclamationmark.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.amber)
+                        Text("有 \(pendingPredictions.count) 条预测待回填")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                    }
+                    Text("\(draftTitle(latest)) · 预测播放 \(formatNumber(latest.playsLow)) ~ \(formatNumber(latest.playsHigh))")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    NavigationLink {
+                        PredictionBackfillView(prediction: latest)
+                    } label: {
+                        Text("填写回填")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityIdentifier("prediction_pending_backfill")
+                }
+            }
+        }
+    }
+
+    private func draftTitle(_ p: PredictionRecord) -> String {
+        JSONCoding.decode(PredictionDraft.self, from: p.draftJson)?.title ?? "未命名预测"
+    }
+
     // MARK: 表单
 
     private var formCard: some View {
         GlassCard {
             VStack(spacing: 14) {
-                SectionTitle(title: "新作品预测", subtitle: "基于账号历史同类作品给出合理区间，并标注样本量与置信度")
+                SectionTitle(title: "新作品预测", subtitle: "把完整文案和标题、话题、场景、情绪一起评估，再给出合理区间并标注样本量与置信度")
                 LabeledField(label: "标题（必填）", text: $title, placeholder: "计划发布的作品标题")
+                copyEditor
                 LabeledField(label: "话题（空格分隔，可选）", text: $topicsText, placeholder: "#声控男友 #氛围感配音")
                 HStack {
                     Text("场景").font(.caption).foregroundStyle(Theme.textSecondary)
@@ -107,6 +151,46 @@ struct PredictionView: View {
         }
     }
 
+    // MARK: 文案输入
+
+    private var copyNonEmptyCount: Int {
+        copyText.filter { $0.isLetter || $0.isNumber }.count
+    }
+
+    private var copyEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("作品文案（正文 / 口播稿）").font(.caption).foregroundStyle(Theme.textSecondary)
+                Spacer()
+                Text("\(copyNonEmptyCount) 字").font(.caption2).foregroundStyle(Theme.textTertiary)
+            }
+            ZStack(alignment: .topLeading) {
+                if copyText.isEmpty {
+                    Text("把完整文案贴进来：开头钩子、情绪与场景、互动/关注引导、结尾钩子都会参与评估")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 10)
+                        .padding(.leading, 10)
+                        .padding(.trailing, 8)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $copyText)
+                    .frame(minHeight: 118)
+                    .scrollContentBackground(.hidden)
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(6)
+            }
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.bgDeep.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1))
+            .accessibilityIdentifier("prediction_copy_input")
+            Text("本地规则评估文案结构（不发送原图，也不强制调用 AI）；文案越完整，预测依据越贴近实际。")
+                .font(.caption2)
+                .foregroundStyle(Theme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: 预测结果
 
     private func resultCard(_ p: PredictionRecord) -> some View {
@@ -129,6 +213,10 @@ struct PredictionView: View {
                 rangeRow("评论", p.commentsLow, p.commentsHigh)
                 rangeRow("分享", p.sharesLow, p.sharesHigh)
                 rangeRow("涨粉", p.followersLow, p.followersHigh)
+
+                if let copyInfo = basis["copy"] as? [String: Any] {
+                    copySummaryBlock(copyInfo)
+                }
 
                 HStack(spacing: 16) {
                     infoPill("同类样本", "\(p.sampleSize) 条")
@@ -162,8 +250,46 @@ struct PredictionView: View {
                 if expandedBasis {
                     basisDetails(basis)
                 }
+
+                NavigationLink {
+                    PredictionBackfillView(prediction: p)
+                } label: {
+                    Text("填写实际表现回填")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("prediction_result_backfill")
             }
         }
+    }
+
+    private func copySummaryBlock(_ info: [String: Any]) -> some View {
+        let score = (info["score"] as? NSNumber)?.intValue ?? 0
+        let factor = (info["factor"] as? NSNumber)?.doubleValue ?? 1.0
+        let applied = (info["applied"] as? Bool) ?? false
+        let summary = info["summary"] as? String ?? ""
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "text.alignleft")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.gold)
+                Text("文案综合 \(score)/100")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text(applied ? String(format: "区间系数 x%.3f", factor) : "未参与区间调整")
+                    .font(.caption2)
+                    .foregroundStyle(applied ? Theme.gold : Theme.textTertiary)
+            }
+            Text(summary)
+                .font(.caption2)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bgDeep.opacity(0.4)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.cardStroke, lineWidth: 1))
     }
 
     private func basisDetails(_ basis: [String: Any]) -> some View {
@@ -195,6 +321,23 @@ struct PredictionView: View {
                     .font(.caption2)
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let copy = basis["copy"] as? [String: Any] {
+                let hits = (copy["hits"] as? [String]) ?? []
+                let missing = (copy["missing"] as? [String]) ?? []
+                let suggestions = (copy["suggestions"] as? [String]) ?? []
+                if let summary = copy["summary"] as? String {
+                    basisLine("文案评估", summary)
+                }
+                if !hits.isEmpty {
+                    basisLine("文案命中", hits.joined(separator: "；"))
+                }
+                if !missing.isEmpty {
+                    basisLine("未命中项", missing.joined(separator: "；"))
+                }
+                if !suggestions.isEmpty {
+                    basisLine("优化建议", suggestions.joined(separator: "；"))
+                }
             }
         }
     }
@@ -258,7 +401,7 @@ struct PredictionView: View {
                 SectionTitle(title: "预测真实性校验", subtitle: "发布后回填真实表现，对比区间命中率与误差")
                 if let track = track {
                     if track.settledCount == 0 {
-                        Text("样本积累中：还没有回填过真实数据。作品发布后，在作品详情页点击「回填预测结果」，即可对比预测与实际表现。")
+                        Text("样本积累中：还没有回填过真实数据。作品发布后，在下方「预测记录」点击「填写回填」，直接填写实际播放、点赞等数据，即可对比预测与实际表现。")
                             .font(.caption)
                             .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -303,7 +446,11 @@ struct PredictionView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.textTertiary)
                 }
-                ForEach(predictions.prefix(10)) { p in
+                Text("每条预测右下角可直接「填写回填」，不需要先去作品详情页")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(predictions.prefix(20)) { p in
                     historyRow(p)
                 }
             }
@@ -313,6 +460,11 @@ struct PredictionView: View {
     private func historyRow(_ p: PredictionRecord) -> some View {
         let draft = JSONCoding.decode(PredictionDraft.self, from: p.draftJson)
         let actual = actualMap[p.id]
+        let basis = AnalysisService.parseDict(p.basisJson)
+        let copyInfo = basis["copy"] as? [String: Any]
+        let copyScore = (copyInfo?["score"] as? NSNumber)?.intValue
+        let copyFactor = (copyInfo?["factor"] as? NSNumber)?.doubleValue ?? 1.0
+        let copyApplied = (copyInfo?["applied"] as? Bool) ?? false
         return GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -327,15 +479,36 @@ struct PredictionView: View {
                         .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill((p.status == "settled" ? Theme.green : Theme.amber).opacity(0.15)))
                 }
+                if let copy = draft?.copyText?.trimmingCharacters(in: .whitespacesAndNewlines), !copy.isEmpty {
+                    Text("文案：\(copy.replacingOccurrences(of: "\n", with: " "))")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(2)
+                }
                 Text("预测播放 \(formatNumber(p.playsLow)) ~ \(formatNumber(p.playsHigh)) · 样本 \(p.sampleSize) 条 · 置信度\(PredictionService.levelLabel(p.confidenceLevel))")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
+                if let score = copyScore {
+                    Text("文案综合 \(score)/100" + (copyApplied ? String(format: " · 区间系数 x%.3f", copyFactor) : " · 字数不足未参与调整"))
+                        .font(.caption2)
+                        .foregroundStyle(Theme.gold)
+                }
                 if let actual = actual {
                     actualRow(actual, prediction: p)
                 }
-                Text(formatDate(p.createdAt, format: "yyyy-MM-dd HH:mm"))
-                    .font(.caption2)
-                    .foregroundStyle(Theme.textTertiary)
+                HStack(alignment: .center, spacing: 8) {
+                    Text(formatDate(p.createdAt, format: "yyyy-MM-dd HH:mm"))
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                    Spacer()
+                    NavigationLink {
+                        PredictionBackfillView(prediction: p)
+                    } label: {
+                        Text(actual == nil ? "填写回填" : "修改回填")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityIdentifier("prediction_backfill")
+                }
             }
         }
     }
@@ -365,7 +538,7 @@ struct PredictionView: View {
         GlassCard {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.shield.fill").foregroundStyle(Theme.amber).font(.caption)
-                Text("预测是基于账号历史同类作品的统计区间，不是实际数据，也不承诺流量结果。样本不足 3 条时不输出预测数字；置信度会随样本量与离散度自动降低。")
+                Text("预测是基于账号历史同类作品的统计区间，叠加时段、时长与文案结构的规则化弱先验调整；不是实际数据，也不承诺流量结果。样本不足 3 条时不输出预测数字；置信度会随样本量、离散度与回填命中率自动校准。")
                     .font(.caption2)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -399,7 +572,8 @@ struct PredictionView: View {
             .filter { !$0.isEmpty }
         let draft = PredictionDraft(
             title: trimmedTitle, topics: topics, publishTime: publishTime,
-            durationSec: duration, scene: scene, emotion: emotion, scriptId: nil
+            durationSec: duration, scene: scene, emotion: emotion, scriptId: nil,
+            copyText: copyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : copyText.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         running = true
         errorText = nil

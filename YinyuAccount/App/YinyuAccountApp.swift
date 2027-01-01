@@ -103,7 +103,8 @@ struct RootView: View {
                     .background(Capsule().fill(Theme.bgDeep.opacity(0.6)))
                     .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().strokeBorder(Theme.glassStroke, lineWidth: 1))
-                    .shadow(color: Theme.purple.opacity(0.4), radius: 14, x: 0, y: 6)
+                    .shadow(color: Color.black.opacity(0.4), radius: 14, x: 0, y: 6)
+                    .shadow(color: Theme.gold.opacity(0.12), radius: 10)
                     .padding(.bottom, 90)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))

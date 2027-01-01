@@ -33,13 +33,14 @@ struct MeView: View {
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(Theme.candyGradient)
+                        .fill(Color(white: 0.07))
                         .frame(width: 60, height: 60)
-                        .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
-                        .shadow(color: Theme.pink.opacity(0.5), radius: 14, x: 0, y: 6)
+                        .overlay(Circle().fill(Theme.purpleGradient).opacity(0.9))
+                        .overlay(Circle().stroke(Theme.gold.opacity(0.48), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 5)
                     Text("羽")
                         .font(.system(size: 25, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.goldLight)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(AuthService.defaultUsername)
@@ -66,7 +67,7 @@ struct MeView: View {
                 }
             }
             .background(alignment: .topTrailing) {
-                GlowOrb(color: Theme.pink, size: 130, opacity: 0.22)
+                GlowOrb(color: Theme.pink, size: 130, opacity: 0.14)
                     .offset(x: 46, y: -56)
                     .allowsHitTesting(false)
             }
@@ -98,7 +99,7 @@ struct MeView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [color.opacity(0.16), Color.clear], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [color.opacity(0.09), Color.clear], startPoint: .top, endPoint: .bottom))
             }
         )
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1))
@@ -111,7 +112,7 @@ struct MeView: View {
                 divider
                 menuRow(icon: "brain.head.profile", title: "账号知识库", subtitle: "查看 AI 记住的账号经验与证据", destination: AnyView(KnowledgeBaseView()))
                 divider
-                menuRow(icon: "chart.line.uptrend.xyaxis", title: "作品数据预测", subtitle: "区间预测、回填对比与误差校准", destination: AnyView(PredictionView()))
+                menuRow(icon: "chart.line.uptrend.xyaxis", title: "作品数据预测", subtitle: "文案综合预测、直接填写回填与误差校准", destination: AnyView(PredictionView()), identifier: "prediction_entry")
                 divider
                 menuRow(icon: "key.horizontal.fill", title: "AI 接口设置", subtitle: "DeepSeek Base URL、Key、模型与请求日志", destination: AnyView(AISettingsView()))
                 divider
@@ -124,7 +125,7 @@ struct MeView: View {
         Divider().overlay(Theme.cardStroke.opacity(0.6))
     }
 
-    private func menuRow(icon: String, title: String, subtitle: String, destination: AnyView) -> some View {
+    private func menuRow(icon: String, title: String, subtitle: String, destination: AnyView, identifier: String? = nil) -> some View {
         NavigationLink {
             destination
         } label: {
@@ -133,7 +134,8 @@ struct MeView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.purpleLight)
                     .frame(width: 32, height: 32)
-                    .background(Theme.purple.opacity(0.16), in: Circle())
+                    .background(Color.white.opacity(0.055), in: Circle())
+                    .overlay(Circle().stroke(Theme.gold.opacity(0.22), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
                     Text(subtitle).font(.caption2).foregroundStyle(Theme.textTertiary)
@@ -147,6 +149,7 @@ struct MeView: View {
             .padding(.vertical, 12)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier ?? "me_menu_\(title)")
     }
 
     private var aboutCard: some View {
@@ -155,7 +158,7 @@ struct MeView: View {
                 Text("关于")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("音羽陪跑账号分析 v1.3 · 仅供内部使用\n主题：黑金为主，金色为辅\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣（配置 DeepSeek 后再补充结构化，只发文字不发原图）\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪 / 高低作品对比（自动挑选最高与最低分作品对比原因）\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
+                Text("音羽陪跑账号分析 v1.4 · 仅供内部使用\n主题：曜石黑 × 香槟金（黑色与银白为主，金色只做点睛）\n截图识别：本地 Vision OCR + 规则解析，支持单作品数据 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣（配置 DeepSeek 后再补充结构化，只发文字不发原图）\nAI 接口：DeepSeek（兼容 /chat/completions 协议）\n作品预测：标题 + 完整文案 + 话题 + 场景/情绪 + 时长综合预测；预测记录可直接「填写回填」实际数据并自动校准\n增长引擎：涨粉漏斗 / 爆款基因 / 时段热力 / 选题矩阵 / 目标追踪 / 高低作品对比（自动挑选最高与最低分作品对比原因）\n所有作品、文案与知识库数据只保存在本机 SQLite，可在「备份与导出」中自行清除")
                     .font(.caption2)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

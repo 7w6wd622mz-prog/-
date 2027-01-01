@@ -37,26 +37,60 @@ struct PredictionService {
         let all: [WorkWithSnapshot] = works.map { WorkWithSnapshot(work: $0, snapshot: snaps[$0.id]) }
             .filter { $0.snapshot?.plays != nil }
 
-        // 匹配优先级：场景+情绪 → 场景 → 话题 → 全部
+        // 文案整体评估（未填正文时返回 nil，保持旧逻辑）
+        let copyText = (draft.copyText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let copyReport = CopyFeatureAnalyzer.analyze(
+            title: draft.title, copyText: copyText, topics: draft.topics,
+            scene: draft.scene, emotion: draft.emotion, durationSec: draft.durationSec
+        )
+
+        // 匹配优先级：
+        // 1) 填写了正文且文案评估可应用 → 按「正文/标题关键词 + 场景/情绪/话题」综合相关度挑选同类
+        // 2) 场景+情绪 → 场景 → 话题 → 全部（与旧版一致）
         var peers: [WorkWithSnapshot] = []
         var criteria = ""
-        let sceneEmotion = all.filter { $0.work.scene == draft.scene && $0.work.emotion == draft.emotion }
-        if sceneEmotion.count >= 3 {
-            peers = sceneEmotion
-            criteria = "场景=\(draft.scene) 且 情绪=\(draft.emotion)"
-        } else {
-            let sceneOnly = all.filter { $0.work.scene == draft.scene }
-            if sceneOnly.count >= 3 {
-                peers = sceneOnly
-                criteria = "场景=\(draft.scene)"
-            } else if !draft.topics.isEmpty {
-                let topicClean = Set(draft.topics.map { $0.replacingOccurrences(of: "#", with: "") })
-                let topicMatch = all.filter { item in
-                    !Set(item.work.topics.map { $0.replacingOccurrences(of: "#", with: "") }).isDisjoint(with: topicClean)
-                }
-                if topicMatch.count >= 3 {
-                    peers = topicMatch
-                    criteria = "话题匹配"
+        var copyMatchCount = 0
+        if let report = copyReport, report.applied, !copyText.isEmpty {
+            let myTopics = Set(draft.topics.map { $0.replacingOccurrences(of: "#", with: "") })
+            let sourceText = "\(draft.title) \(copyText) \(draft.topics.joined(separator: " "))"
+            var scored: [(item: WorkWithSnapshot, relevance: Double)] = []
+            for item in all {
+                let sim = CopyFeatureAnalyzer.similarity(text: sourceText, title: item.work.title, topics: item.work.topics)
+                let workTopics = Set(item.work.topics.map { $0.replacingOccurrences(of: "#", with: "") })
+                let sharedTopic = !myTopics.isEmpty && !workTopics.isEmpty && !myTopics.isDisjoint(with: workTopics)
+                var relevance = sim
+                if item.work.scene == draft.scene { relevance += 0.10 }
+                if item.work.emotion == draft.emotion { relevance += 0.06 }
+                if sharedTopic { relevance += 0.06 }
+                if relevance >= 0.06 { scored.append((item, relevance)) }
+            }
+            scored.sort { $0.relevance > $1.relevance }
+            let picked = Array(scored.prefix(12)).map { $0.item }
+            if picked.count >= 3 {
+                peers = picked
+                copyMatchCount = picked.count
+                criteria = "文案综合匹配（正文/标题关键词重合 + 场景/情绪/话题）"
+            }
+        }
+        if peers.count < 3 {
+            let sceneEmotion = all.filter { $0.work.scene == draft.scene && $0.work.emotion == draft.emotion }
+            if sceneEmotion.count >= 3 {
+                peers = sceneEmotion
+                criteria = "场景=\(draft.scene) 且 情绪=\(draft.emotion)"
+            } else {
+                let sceneOnly = all.filter { $0.work.scene == draft.scene }
+                if sceneOnly.count >= 3 {
+                    peers = sceneOnly
+                    criteria = "场景=\(draft.scene)"
+                } else if !draft.topics.isEmpty {
+                    let topicClean = Set(draft.topics.map { $0.replacingOccurrences(of: "#", with: "") })
+                    let topicMatch = all.filter { item in
+                        !Set(item.work.topics.map { $0.replacingOccurrences(of: "#", with: "") }).isDisjoint(with: topicClean)
+                    }
+                    if topicMatch.count >= 3 {
+                        peers = topicMatch
+                        criteria = "话题匹配"
+                    }
                 }
             }
         }
@@ -93,7 +127,8 @@ struct PredictionService {
         let durBucket = PredictionService.durationBucket(draft.durationSec)
         let timeFactor = factorValue(category: "publishTime", itemKey: timeBucket)
         let durFactor = factorValue(category: "duration", itemKey: durBucket)
-        let totalFactor = min(max(timeFactor.factor * durFactor.factor, 0.5), 1.8)
+        let copyFactor = copyReport?.factor ?? 1.0
+        let totalFactor = min(max(timeFactor.factor * durFactor.factor * copyFactor, 0.5), 1.8)
 
         // 校准系数（来自历史预测误差反馈）
         let calib = calibrationFactor(level: level)
@@ -136,7 +171,9 @@ struct PredictionService {
         let factorsDict: [String: Any] = [
             "publish_time": timeFactor.note,
             "duration": durFactor.note,
-            "total": totalFactor
+            "total": totalFactor,
+            "copy": copyFactor,
+            "copy_score": copyReport?.score ?? 0
         ]
         var basis: [String: Any] = [
             "criteria": criteria,
@@ -144,8 +181,14 @@ struct PredictionService {
             "peers": peerList,
             "factors": factorsDict,
             "calibration_spread": spread,
-            "note": "区间为账号同类历史作品中位数与四分位的统计外推，不是实际数据，不承诺流量结果"
+            "note": "区间为账号同类历史作品中位数与四分位的统计外推，叠加时段/时长/文案结构的弱先验调整，不是实际数据，不承诺流量结果"
         ]
+        if copyMatchCount > 0 {
+            basis["copy_match_count"] = copyMatchCount
+        }
+        if let report = copyReport {
+            basis["copy"] = PredictionService.copyBasisDict(report)
+        }
         if !playsValues.isEmpty {
             let quartiles: [String: Double] = [
                 "p25": StatsService.percentile(playsValues, 0.25) ?? 0,
@@ -206,6 +249,28 @@ struct PredictionService {
         }
     }
 
+    /// 回填输入解析：支持 "9200"、"9,200"、"1.2万"、"1.2w"、"3千"、"5k"
+    static func parseCountInput(_ text: String) -> Int? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "，", with: "")
+            .replacingOccurrences(of: " ", with: "")
+        guard !s.isEmpty else { return nil }
+        var multiplier = 1.0
+        let lower = s.lowercased()
+        if s.hasSuffix("万") || lower.hasSuffix("w") {
+            multiplier = 10_000
+            s.removeLast()
+        } else if s.hasSuffix("千") || lower.hasSuffix("k") {
+            multiplier = 1_000
+            s.removeLast()
+        }
+        guard let v = Double(s), v.isFinite, v >= 0 else { return nil }
+        let result = (v * multiplier).rounded()
+        guard result <= 9_999_999_999 else { return nil }
+        return Int(result)
+    }
+
     // MARK: 校准系数与模型版本（app_settings）
 
     private func settingValue(_ key: String) -> String? {
@@ -228,19 +293,45 @@ struct PredictionService {
     // MARK: 回填与误差
 
     func settle(predictionId: String, workId: String, snapshot: MetricSnapshot) throws -> PredictionActual {
+        var actual: [String: Int] = [:]
+        if let v = snapshot.plays { actual["plays"] = v }
+        if let v = snapshot.likes { actual["likes"] = v }
+        if let v = snapshot.comments { actual["comments"] = v }
+        if let v = snapshot.shares { actual["shares"] = v }
+        if let v = snapshot.followersGained { actual["followers_gained"] = v }
+        return try recordSettlement(predictionId: predictionId, workId: workId, actual: actual)
+    }
+
+    /// 直接在预测记录里填写实际表现（不依赖作品快照）。重复调用会覆盖同一条预测的回填值。
+    func settleManual(predictionId: String, metrics: PredictionMetrics) throws -> PredictionActual {
+        var actual: [String: Int] = ["plays": metrics.plays]
+        if let v = metrics.likes { actual["likes"] = v }
+        if let v = metrics.comments { actual["comments"] = v }
+        if let v = metrics.shares { actual["shares"] = v }
+        if let v = metrics.followersGained { actual["followers_gained"] = v }
+        let existing = try predRepo.actual(predictionId: predictionId)
+        return try recordSettlement(predictionId: predictionId, workId: existing?.workId ?? "manual", actual: actual)
+    }
+
+    private func recordSettlement(predictionId: String, workId: String, actual: [String: Int]) throws -> PredictionActual {
         guard let pred = try predRepo.fetch(id: predictionId) else {
             throw ServiceError.noData("找不到对应的预测记录")
         }
         guard let playsLow = pred.playsLow, let playsHigh = pred.playsHigh else {
             throw ServiceError.noData("该预测没有有效区间，无法回填评估")
         }
+        guard let actualPlaysValue = actual["plays"] else {
+            throw ServiceError.invalidInput("请填写实际播放量")
+        }
+        for (_, value) in actual where value < 0 {
+            throw ServiceError.invalidInput("回填数据不能为负数")
+        }
+        if actualPlaysValue < 0 {
+            throw ServiceError.invalidInput("实际播放量不能为负数")
+        }
 
-        var actual: [String: Double] = [:]
-        if let v = snapshot.plays { actual["plays"] = Double(v) }
-        if let v = snapshot.likes { actual["likes"] = Double(v) }
-        if let v = snapshot.comments { actual["comments"] = Double(v) }
-        if let v = snapshot.shares { actual["shares"] = Double(v) }
-        if let v = snapshot.followersGained { actual["followers_gained"] = Double(v) }
+        var actualDouble: [String: Double] = [:]
+        for (key, value) in actual { actualDouble[key] = Double(value) }
 
         var ranges: [String: (Int, Int)] = ["plays": (playsLow, playsHigh)]
         if let l = pred.likesLow, let h = pred.likesHigh { ranges["likes"] = (l, h) }
@@ -250,7 +341,7 @@ struct PredictionService {
 
         var hit: [String: Bool] = [:]
         var pctError: [String: Double] = [:]
-        for (key, value) in actual {
+        for (key, value) in actualDouble {
             guard let r = ranges[key] else { continue }
             hit[key] = value >= Double(r.0) && value <= Double(r.1)
             let mid = Double(r.0 + r.1) / 2
@@ -259,19 +350,17 @@ struct PredictionService {
         }
 
         let bias: String
-        let actualPlays = Double(snapshot.plays ?? 0)
-        if actualPlays > Double(playsHigh) { bias = "over" }
-        else if actualPlays < Double(playsLow) { bias = "under" }
+        if actualPlaysValue > playsHigh { bias = "over" }
+        else if actualPlaysValue < playsLow { bias = "under" }
         else { bias = "close" }
 
         var actualDict: [String: Any] = [:]
-        if let v = snapshot.plays { actualDict["plays"] = v }
-        if let v = snapshot.likes { actualDict["likes"] = v }
-        if let v = snapshot.comments { actualDict["comments"] = v }
-        if let v = snapshot.shares { actualDict["shares"] = v }
-        if let v = snapshot.followersGained { actualDict["followers_gained"] = v }
+        for (key, value) in actual { actualDict[key] = value }
+
+        // 重复回填时沿用同一条记录，避免同一预测出现多条实际结果
+        let existing = try predRepo.actual(predictionId: predictionId)
         let actualModel = PredictionActual(
-            id: ID.new(), predictionId: predictionId, workId: workId, settledAt: Date(),
+            id: existing?.id ?? ID.new(), predictionId: predictionId, workId: workId, settledAt: Date(),
             actualJson: AnalysisService.toJSON(actualDict),
             hitInRangeJson: AnalysisService.toJSON(hit),
             pctErrorJson: AnalysisService.toJSON(pctError),
@@ -281,6 +370,24 @@ struct PredictionService {
         try predRepo.updateStatus(id: predictionId, status: "settled")
         try calibrate()
         return actualModel
+    }
+
+    static func copyBasisDict(_ report: CopyFeatureReport) -> [String: Any] {
+        let hits = report.items.filter { $0.hit }.map { "\($0.label)（+\($0.weight)）：\($0.detail)" }
+        let missing = report.items.filter { !$0.hit }.map { "\($0.label)：\($0.detail)" }
+        return [
+            "score": report.score,
+            "char_count": report.charCount,
+            "sentence_count": report.sentenceCount,
+            "avg_sentence_length": report.avgSentenceLength,
+            "chars_per_second": report.charsPerSecond ?? 0,
+            "factor": report.factor,
+            "applied": report.applied,
+            "summary": report.summary,
+            "hits": hits,
+            "missing": missing,
+            "suggestions": report.suggestions
+        ]
     }
 
     // MARK: 校验并校准

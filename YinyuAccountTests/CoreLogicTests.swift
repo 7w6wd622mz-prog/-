@@ -75,6 +75,81 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertFalse(track.byLevel.isEmpty)
     }
 
+    func testCopyFeaturePredictionAndManualSettlement() async throws {
+        // 1. 文案综合评估：高结构文案应得高分并上调区间系数
+        let highCopy = "姐姐，今天有没有想我呀？睡前把耳朵借给我好不好，我压低声音，只哄你一个人。听完记得在评论区告诉我，你最喜欢哪一句。如果喜欢，记得点个关注，下次更新不迷路。明天继续陪你，晚安。"
+        let high = try XCTUnwrap(CopyFeatureAnalyzer.analyze(
+            title: "睡前只哄你一个人", copyText: highCopy, topics: ["#撒娇", "#晚安"],
+            scene: "粘人小狗", emotion: "撒娇", durationSec: 30))
+        XCTAssertGreaterThanOrEqual(high.score, 70, "完整文案结构分应较高")
+        XCTAssertGreaterThan(high.factor, 1.0, "高结构文案应小幅上调区间")
+        XCTAssertLessThanOrEqual(high.factor, 1.12, "文案系数应保持保守上限")
+        XCTAssertTrue(high.applied)
+
+        let lowCopy = "今天天气不错，我随便说两句，也没什么特别的意思，就这样吧。"
+        let low = try XCTUnwrap(CopyFeatureAnalyzer.analyze(
+            title: "随便说说", copyText: lowCopy, topics: [],
+            scene: "粘人小狗", emotion: "撒娇", durationSec: 45))
+        XCTAssertLessThan(low.score, high.score, "低结构文案得分应明显更低")
+        XCTAssertLessThan(low.factor, high.factor, "低结构文案应下调或不上调区间")
+
+        let tiny = try XCTUnwrap(CopyFeatureAnalyzer.analyze(
+            title: "短", copyText: "想你", topics: [],
+            scene: "粘人小狗", emotion: "撒娇", durationSec: 30))
+        XCTAssertFalse(tiny.applied, "正文过短不参与区间调整")
+        XCTAssertEqual(tiny.factor, 1.0, accuracy: 0.0001)
+
+        // 2. 带文案预测：预测依据应写入文案评估，并按文案+场景/情绪选样本
+        let db = try makeDB()
+        let workRepo = WorkRepo(db: db)
+        let snapRepo = SnapshotRepo(db: db)
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        for i in 0..<4 {
+            let w = Work(id: "cw\(i)", platformWorkId: nil, title: "睡前耳边哄哄你\(i)", dedupeKey: "cdk\(i)",
+                         publishTime: base.addingTimeInterval(Double(i) * 86400), durationSec: 30,
+                         topics: ["#撒娇"], scene: "粘人小狗", emotion: "撒娇",
+                         openingStyle: "耳边低语", coverText: nil, scriptId: nil, source: "manual",
+                         createdAt: base, updatedAt: base, deletedAt: nil)
+            try workRepo.save(w)
+            try snapRepo.insert(MetricSnapshot(
+                id: "cs\(i)", workId: w.id, capturedAt: base, plays: 40000 + i * 5000,
+                likes: 2500 + i * 200, comments: 200 + i * 10, shares: 100 + i * 10, collects: 300,
+                followersGained: 400 + i * 20, followersLost: 1, completionRate: 0.35,
+                avgWatchSec: 10, source: "manual", screenshotId: nil, fieldConfidence: 1.0, isCurrent: true))
+        }
+        let ps = PredictionService(db: db)
+        let draft = PredictionDraft(
+            title: "睡前只哄你一个人", topics: ["#撒娇", "#晚安"], publishTime: base,
+            durationSec: 30, scene: "粘人小狗", emotion: "撒娇", scriptId: nil, copyText: highCopy)
+        let pred = try await ps.predict(draft: draft)
+        XCTAssertEqual(pred.sampleSize, 4)
+        let basis = AnalysisService.parseDict(pred.basisJson)
+        let copyBasis = basis["copy"] as? [String: Any]
+        XCTAssertNotNil(copyBasis, "预测依据应包含文案综合评估")
+        let score = (copyBasis?["score"] as? NSNumber)?.intValue ?? 0
+        XCTAssertEqual(score, high.score)
+        XCTAssertTrue((basis["criteria"] as? String ?? "").contains("文案综合匹配"), "有文案时应按文案综合匹配同类样本")
+
+        // 3. 手动回填（不依赖作品快照），可重复修改且不产生重复记录
+        let first = try ps.settleManual(predictionId: pred.id, metrics: PredictionMetrics(plays: 50000, likes: 3000))
+        XCTAssertTrue(first.actualJson.contains("50000"))
+        XCTAssertTrue(first.actualJson.contains("3000"))
+        let revised = try ps.settleManual(predictionId: pred.id, metrics: PredictionMetrics(plays: 9_000_000))
+        XCTAssertEqual(revised.biasDirection, "over", "再次回填超出上限应更新偏差方向")
+        let actualRows = try PredictionRepo(db: db).fetchAllActuals().filter { $0.predictionId == pred.id }
+        XCTAssertEqual(actualRows.count, 1, "重复回填不应产生多条实际记录")
+        XCTAssertEqual(try PredictionRepo(db: db).fetch(id: pred.id)?.status, "settled")
+        let track = try ps.trackRecord()
+        XCTAssertEqual(track.settledCount, 1)
+
+        // 4. 输入解析与负数校验
+        XCTAssertEqual(PredictionService.parseCountInput("9,200"), 9200)
+        XCTAssertEqual(PredictionService.parseCountInput("1.2万"), 12000)
+        XCTAssertEqual(PredictionService.parseCountInput("3千"), 3000)
+        XCTAssertNil(PredictionService.parseCountInput("abc"))
+        XCTAssertThrowsError(try ps.settleManual(predictionId: pred.id, metrics: PredictionMetrics(plays: -1)))
+    }
+
     func testGrowthAnalysisGoalAndPersistence() async throws {
         let db = try makeDB()
         let workRepo = WorkRepo(db: db)

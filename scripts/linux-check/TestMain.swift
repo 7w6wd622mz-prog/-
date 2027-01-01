@@ -227,6 +227,62 @@ struct TestMain {
             check(track.settledCount == 1, "预测战绩统计", "settled=\(track.settledCount) hitRate=\(track.hitRate ?? -1) avgErr=\(track.avgPctError ?? -1) version=\(track.modelVersion)")
             check(!track.byLevel.isEmpty, "分级战绩", "levels=\(track.byLevel.count)")
 
+            // MARK: 文案综合预测（v1.4）
+            let highCopy = "姐姐，今天有没有想我呀？睡前把耳朵借给我好不好，我压低声音，只哄你一个人。听完记得在评论区告诉我，你最喜欢哪一句。如果喜欢，记得点个关注，下次更新不迷路。明天继续陪你，晚安。"
+            let highDraft = PredictionDraft(title: "睡前只哄你一个人", topics: ["#撒娇", "#晚安"], publishTime: base, durationSec: 30, scene: "声控男友", emotion: "温柔", scriptId: nil, copyText: highCopy)
+            let highPred = try await ps.predict(draft: highDraft)
+            let highBasis = AnalysisService.parseDict(highPred.basisJson)
+            let highCopyBasis = highBasis["copy"] as? [String: Any]
+            let highScore = (highCopyBasis?["score"] as? NSNumber)?.intValue ?? -1
+            let highFactor = (highCopyBasis?["factor"] as? NSNumber)?.doubleValue ?? -1
+            check(highScore >= 70, "文案综合评估高分", "score=\(highScore) factor=\(highFactor)")
+            check(highFactor > 1.0 && highFactor <= 1.12, "文案高分上调系数", "factor=\(highFactor)")
+            check((highBasis["criteria"] as? String)?.contains("文案综合匹配") == true, "文案综合匹配样本", "criteria=\(highBasis["criteria"] ?? "nil") n=\(highPred.sampleSize)")
+            check(highPred.sampleSize >= 3, "文案匹配样本量>=3", "n=\(highPred.sampleSize)")
+            let highHits = (highCopyBasis?["hits"] as? [String]) ?? []
+            check(highHits.count >= 5, "文案命中项可追溯", "hits=\(highHits.count)")
+
+            let lowCopy = "今天天气不错，我随便说两句，也没什么特别的意思，就这样吧。"
+            let lowDraft = PredictionDraft(title: "随便说说", topics: [], publishTime: base, durationSec: 45, scene: "声控男友", emotion: "温柔", scriptId: nil, copyText: lowCopy)
+            let lowPred = try await ps.predict(draft: lowDraft)
+            let lowBasis = AnalysisService.parseDict(lowPred.basisJson)
+            let lowCopyBasis = lowBasis["copy"] as? [String: Any]
+            let lowScore = (lowCopyBasis?["score"] as? NSNumber)?.intValue ?? -1
+            let lowFactor = (lowCopyBasis?["factor"] as? NSNumber)?.doubleValue ?? -1
+            check(lowScore < highScore, "文案综合评估区分优劣", "low=\(lowScore) high=\(highScore)")
+            check(lowFactor < highFactor, "文案低分下调系数", "lowFactor=\(lowFactor) highFactor=\(highFactor)")
+
+            let tinyDraft = PredictionDraft(title: "短", topics: [], publishTime: base, durationSec: 30, scene: "声控男友", emotion: "温柔", scriptId: nil, copyText: "想你")
+            let tinyPred = try await ps.predict(draft: tinyDraft)
+            let tinyBasis = AnalysisService.parseDict(tinyPred.basisJson)
+            let tinyCopyBasis = tinyBasis["copy"] as? [String: Any]
+            let tinyFactor = (tinyCopyBasis?["factor"] as? NSNumber)?.doubleValue ?? -1
+            let tinyApplied = (tinyCopyBasis?["applied"] as? Bool) ?? true
+            check(tinyFactor == 1.0 && !tinyApplied, "文案过短不调整区间", "factor=\(tinyFactor) applied=\(tinyApplied)")
+
+            // MARK: 手动回填（预测记录直接填写实际数据，可修改）
+            let manual = try ps.settleManual(predictionId: highPred.id, metrics: PredictionMetrics(plays: 41000, likes: 3200, comments: 260, shares: 180, followersGained: 410))
+            let manualDict = AnalysisService.parseDict(manual.actualJson)
+            check((manualDict["plays"] as? NSNumber)?.intValue == 41000, "手动回填实际播放", "actual=\(manual.actualJson)")
+            check((manualDict["likes"] as? NSNumber)?.intValue == 3200, "手动回填实际点赞")
+            let highTrack = try ps.trackRecord()
+            check(highTrack.settledCount >= 2, "手动回填计入战绩", "settled=\(highTrack.settledCount)")
+            let revised = try ps.settleManual(predictionId: highPred.id, metrics: PredictionMetrics(plays: 900000))
+            check(revised.biasDirection == "over", "修改回填更新偏差", "bias=\(revised.biasDirection)")
+            let actualRows = try PredictionRepo(db: db).fetchAllActuals().filter { $0.predictionId == highPred.id }
+            check(actualRows.count == 1, "修改回填不产生重复记录", "rows=\(actualRows.count)")
+            let settledStatus = try ps.allPredictions().first(where: { $0.id == highPred.id })?.status ?? ""
+            check(settledStatus == "settled", "回填后预测状态=settled", "status=\(settledStatus)")
+            var negativeRejected = false
+            do {
+                _ = try ps.settleManual(predictionId: highPred.id, metrics: PredictionMetrics(plays: -1))
+            } catch { negativeRejected = true }
+            check(negativeRejected, "回填拒绝负数")
+            check(PredictionService.parseCountInput("9,200") == 9200, "回填输入解析：千分位")
+            check(PredictionService.parseCountInput("1.2万") == 12000, "回填输入解析：万")
+            check(PredictionService.parseCountInput("3千") == 3000, "回填输入解析：千")
+            check(PredictionService.parseCountInput("abc") == nil, "回填输入解析：非法输入")
+
             // MARK: 增长引擎（独立样本库）
             let gdb = try makeGrowthDB()
             let gs = GrowthService(db: gdb)

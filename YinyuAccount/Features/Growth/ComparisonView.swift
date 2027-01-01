@@ -68,9 +68,9 @@ struct ComparisonView: View {
                         .padding(.vertical, 7)
                         .background(
                             Capsule()
-                                .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Theme.purple.opacity(0.14)))
+                                .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Color.white.opacity(0.045)))
                         )
-                        .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.glassStroke) : AnyShapeStyle(Theme.cardStroke), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.gold.opacity(0.45)) : AnyShapeStyle(Color.white.opacity(0.07)), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }

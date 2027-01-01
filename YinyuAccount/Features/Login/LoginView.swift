@@ -82,12 +82,19 @@ struct LoginView: View {
                         .frame(width: 118, height: 118)
                 }
                 Circle()
-                    .fill(Theme.purpleGradient)
+                    .fill(Color(white: 0.065))
                     .frame(width: 94, height: 94)
-                    .overlay(Circle().stroke(Color.white.opacity(0.38), lineWidth: 1))
-                    .shadow(color: Theme.purple.opacity(0.65), radius: 26, x: 0, y: 10)
-                    .shadow(color: Theme.pink.opacity(0.35), radius: 12, x: 0, y: 2)
-                EqualizerBars(color: .white, barCount: 5, maxHeight: 38)
+                    .overlay(Circle().fill(Theme.purpleGradient).opacity(0.85))
+                    .overlay(
+                        Circle().stroke(
+                            LinearGradient(colors: [Theme.goldLight.opacity(0.72), Theme.gold.opacity(0.24)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.2
+                        )
+                    )
+                    .shadow(color: Color.black.opacity(0.55), radius: 18, x: 0, y: 10)
+                    .shadow(color: Theme.gold.opacity(0.14), radius: 22, x: 0, y: 4)
+                EqualizerBars(color: Theme.goldLight, barCount: 5, maxHeight: 38)
 
                 // 环绕的小装饰（黑金主题，不使用音符）
                 Image(systemName: "sparkles")
@@ -112,7 +119,7 @@ struct LoginView: View {
             Text("音羽陪跑账号分析")
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .foregroundStyle(
-                    LinearGradient(colors: [Theme.textPrimary, Theme.pink, Theme.sky], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [Theme.textPrimary, Theme.goldLight, Theme.silver], startPoint: .leading, endPoint: .trailing)
                 )
             Text("然羽的声音 · 长期运营分析助手")
                 .font(.subheadline)

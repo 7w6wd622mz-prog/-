@@ -111,7 +111,7 @@ struct DashboardView: View {
                                 .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Theme.purple.opacity(0.14)))
                         )
                         .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.glassStroke) : AnyShapeStyle(Theme.cardStroke), lineWidth: 1))
-                        .shadow(color: Theme.purple.opacity(selected ? 0.4 : 0), radius: 8, x: 0, y: 3)
+                        .shadow(color: Theme.gold.opacity(selected ? 0.14 : 0), radius: 7, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
             }
@@ -134,11 +134,12 @@ struct DashboardView: View {
                     HStack(alignment: .center, spacing: 10) {
                         ZStack {
                             Circle()
-                                .fill(Theme.purpleGradient)
+                                .fill(Color(white: 0.07))
                                 .frame(width: 44, height: 44)
-                                .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                                .shadow(color: Theme.purple.opacity(0.6), radius: 12, x: 0, y: 5)
-                            EqualizerBars(color: .white, barCount: 4, maxHeight: 19)
+                                .overlay(Circle().fill(Theme.purpleGradient).opacity(0.85))
+                                .overlay(Circle().stroke(Theme.gold.opacity(0.42), lineWidth: 1))
+                                .shadow(color: Color.black.opacity(0.4), radius: 8, x: 0, y: 4)
+                            EqualizerBars(color: Theme.goldLight, barCount: 4, maxHeight: 19)
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(AuthService.defaultUsername)
@@ -254,11 +255,13 @@ struct DashboardView: View {
                             .frame(width: 88, height: 88)
                     }
                     Circle()
-                        .fill(Theme.purpleGradient)
+                        .fill(Color(white: 0.07))
                         .frame(width: 78, height: 78)
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                        .shadow(color: Theme.purple.opacity(0.6), radius: 18, x: 0, y: 8)
-                    EqualizerBars(color: .white, barCount: 5, maxHeight: 30)
+                        .overlay(Circle().fill(Theme.purpleGradient).opacity(0.85))
+                        .overlay(Circle().stroke(Theme.gold.opacity(0.4), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 7)
+                        .shadow(color: Theme.gold.opacity(0.10), radius: 14)
+                    EqualizerBars(color: Theme.goldLight, barCount: 5, maxHeight: 30)
                 }
                 Text("还没有作品数据")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
@@ -391,16 +394,16 @@ struct DashboardView: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(red: 0.16, green: 0.13, blue: 0.08),
-                                Color(red: 0.30, green: 0.23, blue: 0.12),
-                                Color(red: 0.12, green: 0.10, blue: 0.07)
+                                Color(red: 0.105, green: 0.098, blue: 0.086),
+                                Color(red: 0.185, green: 0.160, blue: 0.110),
+                                Color(red: 0.050, green: 0.050, blue: 0.055)
                             ],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         )
                     )
-                GlowOrb(color: Theme.pink, size: 130, opacity: 0.4)
+                GlowOrb(color: Theme.pink, size: 130, opacity: 0.30)
                     .offset(x: 46, y: -48)
-                GlowOrb(color: Theme.sky, size: 90, opacity: 0.28)
+                GlowOrb(color: Theme.sky, size: 90, opacity: 0.22)
                     .offset(x: -240, y: 80)
                 VStack(alignment: .leading, spacing: 11) {
                     HStack(spacing: 10) {
@@ -427,8 +430,16 @@ struct DashboardView: View {
                 }
                 .padding(16)
             }
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.glassStroke, lineWidth: 1))
-            .shadow(color: Theme.purple.opacity(0.45), radius: 18, x: 0, y: 10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [Theme.goldLight.opacity(0.42), Theme.gold.opacity(0.16), Color.white.opacity(0.06)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
+            .shadow(color: Theme.gold.opacity(0.10), radius: 14, x: 0, y: 6)
         }
         .buttonStyle(PressableCardStyle())
         .accessibilityIdentifier("growth_entry")

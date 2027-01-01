@@ -25,6 +25,8 @@ enum UISeed {
 
             try? db.run("DELETE FROM work_metric_snapshots WHERE work_id IN (SELECT id FROM works WHERE source = 'uitest_seed')")
             try? db.run("DELETE FROM works WHERE source = 'uitest_seed'")
+            try? db.run("DELETE FROM prediction_actuals WHERE prediction_id LIKE 'seed-pred-%'")
+            try? db.run("DELETE FROM predictions WHERE id LIKE 'seed-pred-%'")
 
             let specs: [SeedSpec] = [
                 SeedSpec(scene: "粘人小狗", emotion: "撒娇", opening: "耳边低语", hour: 20, minute: 0, duration: 30, title: "姐姐今天只许想我", topics: ["撒娇", "声控男友"], tier: "high", daysAgo: 1),
@@ -138,9 +140,90 @@ enum UISeed {
                 searches: ["民国风 568", "少帅 478", "民国爱情 329"],
                 conclusion: "近期全部粉丝关注随拍最多"))
             _ = try? KnowledgeService(db: db).rebuild()
+            seedPredictions(db: db, generation: generation)
             db.notifyChanged()
         } catch {
             print("UISeed failed: \(error.localizedDescription)")
         }
+    }
+
+    /// 仅 UI 测试环境：写入两条演示预测（一条已回填、一条待回填），用于验证回填入口与文案预测展示
+    private static func seedPredictions(db: SQLiteDatabase, generation: Int) {
+        let repo = PredictionRepo(db: db)
+        let now = Date()
+
+        // 旧的一条：已回填示例
+        let oldDraft = PredictionDraft(
+            title: "深夜低音只给你听", topics: ["#声控男友", "#深夜"],
+            publishTime: now.addingTimeInterval(-3 * 86400), durationSec: 40,
+            scene: "声控男友", emotion: "心动", scriptId: nil,
+            copyText: "这么晚了还没睡吗？把耳机戴上，今晚只把低音留给你一个人。听完记得告诉我，你最喜欢哪一句。"
+        )
+        let oldReport = CopyFeatureAnalyzer.analyze(
+            title: oldDraft.title, copyText: oldDraft.copyText, topics: oldDraft.topics,
+            scene: oldDraft.scene, emotion: oldDraft.emotion, durationSec: oldDraft.durationSec
+        )
+        var oldBasis: [String: Any] = [
+            "criteria": "场景=声控男友 且 情绪=心动",
+            "sample_size": 6,
+            "peers": [["title": "深夜低音只给你听", "plays": 48000]],
+            "factors": ["total": 1.0, "copy": oldReport?.factor ?? 1.0, "copy_score": oldReport?.score ?? 0,
+                        "publish_time": "晚间 18-24 点：按 x1.00", "duration": "中时长（21-40秒）：按 x1.00"],
+            "calibration_spread": 1.0,
+            "note": "区间为账号同类历史作品中位数与四分位的统计外推，叠加时段/时长/文案结构的弱先验调整，不是实际数据，不承诺流量结果"
+        ]
+        if let report = oldReport { oldBasis["copy"] = PredictionService.copyBasisDict(report) }
+        let oldPred = PredictionRecord(
+            id: "seed-pred-old-\(generation)", draftJson: JSONCoding.encode(oldDraft),
+            createdAt: now.addingTimeInterval(-3 * 86400), horizon: "7d",
+            playsLow: 24000, playsHigh: 58000, likesLow: 1600, likesHigh: 4200,
+            commentsLow: 120, commentsHigh: 380, sharesLow: 60, sharesHigh: 220,
+            followersLow: 160, followersHigh: 520, expectedPlays: 41000,
+            basisJson: AnalysisService.toJSON(oldBasis), sampleSize: 6, confidence: 0.35,
+            confidenceLevel: "low", modelVersion: "v1.0", status: "settled"
+        )
+        try? repo.save(oldPred)
+        let oldActual = PredictionActual(
+            id: "seed-act-old-\(generation)", predictionId: oldPred.id, workId: "manual",
+            settledAt: now.addingTimeInterval(-2 * 86400),
+            actualJson: AnalysisService.toJSON(["plays": 46300, "likes": 3100, "comments": 240, "shares": 150, "followers_gained": 390]),
+            hitInRangeJson: AnalysisService.toJSON(["plays": true, "likes": true, "comments": true, "shares": true, "followers_gained": true]),
+            pctErrorJson: AnalysisService.toJSON(["plays": 0.21, "likes": 0.15, "comments": 0.14, "shares": 0.11, "followers_gained": 0.14]),
+            biasDirection: "close"
+        )
+        try? repo.saveActual(oldActual)
+
+        // 最新的一条：待回填（含完整文案，预测依据里带文案综合评估）
+        let title = "睡前只哄你一个人"
+        let copy = "姐姐，今天有没有想我呀？睡前把耳朵借给我好不好，我压低声音，只哄你一个人。听完记得在评论区告诉我，你最喜欢哪一句。如果喜欢，记得点个关注，下次更新不迷路。明天继续陪你，晚安。"
+        let draft = PredictionDraft(
+            title: title, topics: ["#撒娇", "#晚安"], publishTime: now, durationSec: 30,
+            scene: "粘人小狗", emotion: "撒娇", scriptId: nil, copyText: copy
+        )
+        guard let report = CopyFeatureAnalyzer.analyze(
+            title: title, copyText: copy, topics: draft.topics,
+            scene: draft.scene, emotion: draft.emotion, durationSec: draft.durationSec
+        ) else { return }
+        let basis: [String: Any] = [
+            "criteria": "文案综合匹配（正文/标题关键词重合 + 场景/情绪/话题）",
+            "sample_size": 12,
+            "peers": [["title": "姐姐今天只许想我", "plays": 59200], ["title": "睡前耳边哄哄你", "plays": 64400]],
+            "factors": ["total": report.factor, "copy": report.factor, "copy_score": report.score,
+                        "publish_time": "晚间 18-24 点：按 x1.00", "duration": "中时长（21-40秒）：按 x1.00"],
+            "calibration_spread": 1.0,
+            "copy_match_count": 12,
+            "copy": PredictionService.copyBasisDict(report),
+            "note": "区间为账号同类历史作品中位数与四分位的统计外推，叠加时段/时长/文案结构的弱先验调整，不是实际数据，不承诺流量结果"
+        ]
+        let prediction = PredictionRecord(
+            id: "seed-pred-\(generation)", draftJson: JSONCoding.encode(draft),
+            createdAt: now.addingTimeInterval(60), horizon: "7d",
+            playsLow: 30000, playsHigh: 76000, likesLow: 1800, likesHigh: 4700,
+            commentsLow: 180, commentsHigh: 520, sharesLow: 90, sharesHigh: 300,
+            followersLow: 250, followersHigh: 640, expectedPlays: 50600,
+            basisJson: AnalysisService.toJSON(basis), sampleSize: 12, confidence: 0.52,
+            confidenceLevel: "medium", modelVersion: "v1.0", status: "pending"
+        )
+        try? repo.save(prediction)
     }
 }

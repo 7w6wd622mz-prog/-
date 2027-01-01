@@ -519,6 +519,41 @@ struct PredictionDraft: Codable, Hashable {
     var scene: String
     var emotion: String
     var scriptId: String?
+    /// 完整作品文案（口播稿 / 发布正文）。缺省为 nil，兼容旧记录。
+    var copyText: String? = nil
+}
+
+/// 手动回填的真实表现（不要求先录入作品，直接在预测记录里填写）
+struct PredictionMetrics: Codable, Hashable {
+    var plays: Int
+    var likes: Int? = nil
+    var comments: Int? = nil
+    var shares: Int? = nil
+    var followersGained: Int? = nil
+}
+
+/// 文案结构评估的单项特征（规则评估，可解释）
+struct CopyFeatureItem: Codable, Hashable, Identifiable {
+    var id: String { key }
+    var key: String
+    var label: String
+    var hit: Bool
+    var weight: Int
+    var detail: String
+}
+
+/// 文案综合评估结果：用于预测时作为弱先验调整区间，并写入 basis 供追溯
+struct CopyFeatureReport: Codable, Hashable {
+    var charCount: Int
+    var sentenceCount: Int
+    var avgSentenceLength: Double
+    var charsPerSecond: Double?
+    var score: Int
+    var factor: Double
+    var items: [CopyFeatureItem]
+    var suggestions: [String]
+    var summary: String
+    var applied: Bool
 }
 
 struct PredictionRecord: Identifiable, Codable {

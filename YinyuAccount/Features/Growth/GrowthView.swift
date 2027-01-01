@@ -226,7 +226,7 @@ struct GrowthView: View {
                             Capsule()
                                 .fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Theme.purple.opacity(0.14)))
                         )
-                        .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.glassStroke) : AnyShapeStyle(Theme.cardStroke), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(selected ? AnyShapeStyle(Theme.gold.opacity(0.45)) : AnyShapeStyle(Theme.cardStroke), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -457,8 +457,8 @@ struct GrowthView: View {
                         .foregroundStyle(selected ? .white : Theme.textSecondary)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Theme.purple.opacity(0.14))))
-                        .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                        .background(Capsule().fill(selected ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Color.white.opacity(0.045))))
+                        .overlay(Capsule().stroke(selected ? Theme.gold.opacity(0.45) : Color.white.opacity(0.07), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -650,19 +650,20 @@ struct GrowthView: View {
         ZStack {
             if count == 0 {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.purple.opacity(0.07))
+                    .fill(Color.white.opacity(0.04))
             } else {
+                // 黑金单色热度：越亮越偏香槟金，不再使用整块亮金
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
-                                Theme.pink.opacity(0.35 + 0.65 * intensity),
-                                Theme.purple.opacity(0.35 + 0.5 * intensity)
+                                Theme.gold.opacity(0.14 + 0.50 * intensity),
+                                Theme.goldDeep.opacity(0.18 + 0.40 * intensity)
                             ],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         )
                     )
-                    .shadow(color: Theme.pink.opacity(0.35 * intensity), radius: 6, x: 0, y: 2)
+                    .shadow(color: Theme.gold.opacity(0.12 * intensity), radius: 4, x: 0, y: 2)
             }
             if isBest {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)

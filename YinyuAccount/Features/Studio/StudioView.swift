@@ -80,7 +80,8 @@ struct StudioView: View {
                 .foregroundStyle(mode == value ? .white : Theme.textSecondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
-                .background(RoundedRectangle(cornerRadius: 12).fill(mode == value ? Theme.purple : Theme.purple.opacity(0.14)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(mode == value ? AnyShapeStyle(Theme.purpleGradient) : AnyShapeStyle(Color.white.opacity(0.045))))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(mode == value ? Theme.gold.opacity(0.45) : Color.white.opacity(0.07), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

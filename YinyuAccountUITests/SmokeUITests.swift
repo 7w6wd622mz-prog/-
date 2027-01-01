@@ -160,5 +160,61 @@ final class SmokeUITests: XCTestCase {
 
         // 4. 我的页应出现版本信息，确认页面内容已加载
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "音羽陪跑账号分析")).firstMatch.waitForExistence(timeout: 5), "我的页内容未加载")
+        attach("06_tab_我的")
+
+        // 5. 作品数据预测：顶部待回填入口 → 回填页填写实际播放 → 返回后记录变为已回填
+        let predEntry = app.descendants(matching: .any).matching(identifier: "prediction_entry").firstMatch
+        if predEntry.waitForExistence(timeout: 5) {
+            var entryTries = 0
+            while !predEntry.isHittable && entryTries < 5 {
+                app.swipeUp()
+                sleep(1)
+                entryTries += 1
+            }
+            predEntry.tap()
+            XCTAssertTrue(app.navigationBars["作品数据预测"].waitForExistence(timeout: 10), "未进入作品数据预测页")
+            sleep(1)
+            attach("07_predict_1_form")
+            XCTAssertTrue(app.staticTexts["有 1 条预测待回填"].waitForExistence(timeout: 8), "预测页顶部缺少待回填入口")
+            let pendingFill = app.descendants(matching: .any).matching(identifier: "prediction_pending_backfill").firstMatch
+            XCTAssertTrue(pendingFill.waitForExistence(timeout: 8), "找不到待回填填写按钮")
+            if !pendingFill.isHittable {
+                app.swipeUp()
+                sleep(1)
+            }
+            pendingFill.tap()
+            XCTAssertTrue(app.navigationBars["填写回填数据"].waitForExistence(timeout: 8), "未进入填写回填数据页")
+            sleep(1)
+            attach("07_predict_2_backfill")
+            let playsField = app.textFields.firstMatch
+            XCTAssertTrue(playsField.waitForExistence(timeout: 5), "回填页缺少实际播放输入框")
+            playsField.tap()
+            playsField.typeText("42000")
+            sleep(1)
+            attach("07_predict_3_backfill_filled")
+            let saveBtn = app.buttons["backfill_save"].firstMatch
+            if !saveBtn.isHittable {
+                app.swipeUp()
+                sleep(1)
+            }
+            saveBtn.tap()
+            XCTAssertTrue(app.navigationBars["作品数据预测"].waitForExistence(timeout: 8), "保存回填后未返回预测页")
+            // 回填后待回填提示应消失
+            let pendingStillVisible = app.staticTexts["有 1 条预测待回填"].waitForExistence(timeout: 2)
+            XCTAssertFalse(pendingStillVisible, "回填后顶部待回填提示应消失")
+            // 滚动到预测记录，确认新回填的实际播放（42000 → 4.2万）已显示
+            let actualText = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "实际播放 4.2万")).firstMatch
+            var recordTries = 0
+            while !actualText.exists && recordTries < 9 {
+                app.swipeUp()
+                sleep(1)
+                recordTries += 1
+            }
+            XCTAssertTrue(actualText.exists, "回填记录未显示实际播放")
+            attach("07_predict_4_settled")
+        } else {
+            attach("07_predict_entry_missing")
+            XCTFail("我的页找不到作品数据预测入口")
+        }
     }
 }

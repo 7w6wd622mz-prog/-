@@ -4,12 +4,14 @@ enum ServiceError: LocalizedError {
     case noData(String)
     case notEnoughSample(String)
     case aiUnavailable(String)
+    case invalidInput(String)
 
     var errorDescription: String? {
         switch self {
         case .noData(let m): return m
         case .notEnoughSample(let m): return m
         case .aiUnavailable(let m): return m
+        case .invalidInput(let m): return m
         }
     }
 }
