@@ -218,6 +218,57 @@ final class SmokeUITests: XCTestCase {
             }
         }
 
+        // 3.1 作品编辑：更新数据应带入当前数据，保存后不清空已有指标
+        tabBar.buttons["作品"].tap()
+        sleep(1)
+        let firstWork = app.staticTexts["姐姐今天只许想我"].firstMatch
+        if firstWork.waitForExistence(timeout: 8) {
+            firstWork.tap()
+            XCTAssertTrue(app.navigationBars["作品详情"].waitForExistence(timeout: 8), "未进入作品详情页")
+            let editBtn = app.buttons["更新数据 / 编辑"].firstMatch
+            var editTries = 0
+            while !editBtn.isHittable && editTries < 6 {
+                app.swipeUp()
+                sleep(1)
+                editTries += 1
+            }
+            XCTAssertTrue(editBtn.exists, "作品详情缺少「更新数据 / 编辑」按钮")
+            editBtn.tap()
+            XCTAssertTrue(app.navigationBars["编辑作品"].waitForExistence(timeout: 8), "未进入编辑作品页")
+            let playsField = app.textFields["editor_plays"].firstMatch
+            var fieldTries = 0
+            while !playsField.isHittable && fieldTries < 6 {
+                app.swipeUp()
+                sleep(1)
+                fieldTries += 1
+            }
+            XCTAssertTrue(playsField.exists, "编辑作品页缺少播放量输入框")
+            XCTAssertEqual((playsField.value as? String) ?? "", "59200", "编辑页未带入原有播放数据（截图/历史数据变空）")
+            sleep(1)
+            attach("08_edit_prefilled")
+            let saveEdit = app.buttons["editor_save"].firstMatch
+            var saveTries = 0
+            while !saveEdit.isHittable && saveTries < 8 {
+                app.swipeUp()
+                sleep(1)
+                saveTries += 1
+            }
+            saveEdit.tap()
+            XCTAssertTrue(app.navigationBars["作品详情"].waitForExistence(timeout: 8), "保存修改后未回到作品详情页")
+            var downTries = 0
+            while downTries < 3 {
+                app.swipeDown()
+                downTries += 1
+            }
+            XCTAssertTrue(app.staticTexts["5.9万"].firstMatch.waitForExistence(timeout: 8), "编辑保存后原有播放数据被清空")
+            sleep(1)
+            attach("08_edit_saved_detail")
+        } else {
+            XCTFail("作品列表找不到演示作品")
+        }
+        tabBar.buttons["我的"].tap()
+        sleep(1)
+
         // 4. 我的页应出现版本信息，确认页面内容已加载
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "音羽陪跑账号分析")).firstMatch.waitForExistence(timeout: 5), "我的页内容未加载")
         attach("06_tab_我的")

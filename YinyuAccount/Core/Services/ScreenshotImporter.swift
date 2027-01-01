@@ -6,6 +6,62 @@ enum ScreenshotImporter {
         let workId: String?
     }
 
+    struct BatchImportResult {
+        let message: String
+        let workIds: [String]
+        let created: Int
+        let merged: Int
+        let filledGapCount: Int
+    }
+
+    // MARK: 通用匹配工具（单张导入与多图合并导入共用）
+
+    static func normalizeTitle(_ t: String) -> String {
+        var s = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: " ", with: "")
+        while s.hasSuffix(".") || s.hasSuffix("…") { s.removeLast() }
+        return s
+    }
+
+    /// 已有标题更长且以新标题为前缀（例如列表里的完整标题 vs 单作品页的截断标题）时保留更完整的那条
+    static func keptTitle(_ existing: String, _ incoming: String) -> String {
+        if existing.hasPrefix(incoming) && existing.count > incoming.count { return existing }
+        return incoming
+    }
+
+    /// 标题与发布时间相同（15 分钟窗口）时即使时长不同也视为同一作品
+    static func findExisting(workRepo: WorkRepo, title: String, publishTime: Date?, duration: Int?) throws -> Work? {
+        let keyWithDuration = Dedupe.workKey(title: title, publishTime: publishTime, duration: duration, platformId: nil)
+        if let w = try workRepo.fetchByDedupe(keyWithDuration) { return w }
+        let keyNoDuration = Dedupe.workKey(title: title, publishTime: publishTime, duration: nil, platformId: nil)
+        if let w = try workRepo.fetchByDedupe(keyNoDuration) { return w }
+        // 兜底：同一标题（或一方是另一方的前缀，如单作品页截断标题）且 15 分钟窗口相同（时长不同）也合并
+        if let pt = publishTime {
+            let all = try workRepo.fetchAll()
+            let normNew = normalizeTitle(title)
+            for w in all {
+                guard let wp = w.publishTime else { continue }
+                let sameWindow = Int(wp.timeIntervalSince1970 / 900) == Int(pt.timeIntervalSince1970 / 900)
+                guard sameWindow else { continue }
+                let normOld = normalizeTitle(w.title)
+                if normOld == normNew || normOld.hasPrefix(normNew) || normNew.hasPrefix(normOld) { return w }
+            }
+        }
+        return nil
+    }
+
+    static func extractTopics(topicsRaw: String?, title: String) -> [String] {
+        var out: [String] = []
+        if let raw = topicsRaw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let parts = raw.split(whereSeparator: { " #、,，\n".contains($0) }).map(String.init).filter { !$0.isEmpty }
+            out = parts
+            if out.isEmpty { out = ScreenshotParser.extractTopics(raw) }
+        }
+        if out.isEmpty { out = ScreenshotParser.extractTopics(title) }
+        return out
+    }
+
+    // MARK: 单张截图落库
+
     /// 把确认后的截图字段落库（作品 / 快照 / 评论 / 粉丝数 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）
     static func apply(db: SQLiteDatabase, screenshot: ScreenshotRecord, screenType: String,
                       fields: [ScreenshotField], values: [String: String]) throws -> ImportResult {
@@ -49,47 +105,18 @@ enum ScreenshotImporter {
             guard let v = doubleValue(key) else { return nil }
             return v > 1 ? v / 100 : v
         }
-        func topicList() -> [String] {
-            guard let t = nonEmpty("topics") else { return [] }
-            let parts = t.split(whereSeparator: { " #、,，\n".contains($0) })
-            return parts.map(String.init).filter { !$0.isEmpty }
-        }
         func listValue(_ key: String) -> [String] {
             guard let t = nonEmpty(key) else { return [] }
             return t.split(whereSeparator: { "/、,，|".contains($0) })
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
         }
-        /// 标题与发布时间相同（15 分钟窗口）时即使时长不同也视为同一作品
-        func findExisting(title: String, publishTime: Date?, duration: Int?) throws -> Work? {
-            let keyWithDuration = Dedupe.workKey(title: title, publishTime: publishTime, duration: duration, platformId: nil)
-            if let w = try workRepo.fetchByDedupe(keyWithDuration) { return w }
-            let keyNoDuration = Dedupe.workKey(title: title, publishTime: publishTime, duration: nil, platformId: nil)
-            if let w = try workRepo.fetchByDedupe(keyNoDuration) { return w }
-            // 兜底：同一标题（或一方是另一方的前缀，如单作品页截断标题）且 15 分钟窗口相同（时长不同）也合并
-            if let pt = publishTime {
-                let all = try workRepo.fetchAll()
-                let normNew = normalizeTitle(title)
-                for w in all {
-                    guard let wp = w.publishTime else { continue }
-                    let sameWindow = Int(wp.timeIntervalSince1970 / 900) == Int(pt.timeIntervalSince1970 / 900)
-                    guard sameWindow else { continue }
-                    let normOld = normalizeTitle(w.title)
-                    if normOld == normNew || normOld.hasPrefix(normNew) || normNew.hasPrefix(normOld) { return w }
-                }
-            }
-            return nil
-        }
-
-        func normalizeTitle(_ t: String) -> String {
-            var s = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: " ", with: "")
-            while s.hasSuffix(".") || s.hasSuffix("…") { s.removeLast() }
-            return s
-        }
-        func keptTitle(_ existing: String, _ incoming: String) -> String {
-            // 已有标题更长且以新标题为前缀（例如列表里的完整标题 vs 单作品页的截断标题）时保留更完整的那条
-            if existing.hasPrefix(incoming) && existing.count > incoming.count { return existing }
-            return incoming
+        /// 新快照与当前快照非破坏性合并：本次截图里没有的字段保留已有值，避免多张截图互相覆盖成空白
+        func insertMerged(_ incoming: MetricSnapshot, workId: String) throws {
+            guard !MetricValues(incoming).isEmpty else { return }
+            let current = try? snapRepo.current(workId: workId)
+            let merged = MetricMerger.mergedSnapshot(workId: workId, existing: current, incoming: incoming)
+            try snapRepo.insert(merged)
         }
 
         var workId: String? = nil
@@ -103,26 +130,20 @@ enum ScreenshotImporter {
             let publishTime = OCRService.parseDate(raw("publish_time"))
             let duration = intValue("duration")
             let key = Dedupe.workKey(title: title, publishTime: publishTime, duration: duration, platformId: nil)
-            let existing = try findExisting(title: title, publishTime: publishTime, duration: duration)
+            let existing = try findExisting(workRepo: workRepo, title: title, publishTime: publishTime, duration: duration)
             let id = existing?.id ?? ID.new()
             var work = existing ?? Work(
                 id: id, platformWorkId: nil, title: title, dedupeKey: key,
-                publishTime: publishTime, durationSec: duration, topics: topicList(),
+                publishTime: publishTime, durationSec: duration, topics: extractTopics(topicsRaw: nonEmpty("topics"), title: title),
                 scene: nil, emotion: nil, openingStyle: nil, coverText: nil, scriptId: nil,
                 source: "ocr", createdAt: Date(), updatedAt: Date(), deletedAt: nil
             )
             work.title = keptTitle(work.title, title)
             work.publishTime = publishTime ?? work.publishTime
             work.durationSec = duration ?? work.durationSec
-            var topics = topicList()
-            if topics.isEmpty && !(nonEmpty("topics") ?? "").isEmpty {
-                topics = ScreenshotParser.extractTopics(nonEmpty("topics") ?? "")
-            }
-            if topics.isEmpty {
-                topics = ScreenshotParser.extractTopics(title)
-            }
+            let topics = extractTopics(topicsRaw: nonEmpty("topics"), title: title)
             if !topics.isEmpty { work.topics = topics }
-            work.source = "ocr"
+            if existing == nil { work.source = "ocr" }
             work.updatedAt = Date()
             try workRepo.save(work)
 
@@ -134,12 +155,7 @@ enum ScreenshotImporter {
                 completionRate: percentValue("completion_rate"), avgWatchSec: doubleValue("avg_watch_time"),
                 source: "ocr", screenshotId: screenshot.id, fieldConfidence: 0.85, isCurrent: true
             )
-            let hasMetric = snap.plays != nil || snap.likes != nil || snap.comments != nil ||
-                snap.shares != nil || snap.collects != nil || snap.followersGained != nil ||
-                snap.completionRate != nil
-            if hasMetric {
-                try snapRepo.insert(snap)
-            }
+            try insertMerged(snap, workId: id)
             workId = id
             message = existing == nil ? "已新增作品并保存指标" : "已合并到已有作品并记录新快照"
 
@@ -155,7 +171,7 @@ enum ScreenshotImporter {
                 let comments = intValue("work_comments_\(i)")
                 let shares = intValue("work_shares_\(i)")
                 let topics = ScreenshotParser.extractTopics(title)
-                if let existing = try findExisting(title: title, publishTime: publishTime, duration: duration) {
+                if let existing = try findExisting(workRepo: workRepo, title: title, publishTime: publishTime, duration: duration) {
                     var work = existing
                     work.title = keptTitle(work.title, title)
                     work.publishTime = publishTime ?? work.publishTime
@@ -163,14 +179,13 @@ enum ScreenshotImporter {
                     if !topics.isEmpty { work.topics = topics }
                     work.updatedAt = Date()
                     try workRepo.save(work)
-                    if plays != nil || likes != nil || comments != nil || shares != nil {
-                        try? snapRepo.insert(MetricSnapshot(
-                            id: ID.new(), workId: existing.id, capturedAt: Date(),
-                            plays: plays, likes: likes, comments: comments, shares: shares, collects: nil,
-                            followersGained: nil, followersLost: nil, completionRate: nil, avgWatchSec: nil,
-                            source: "ocr", screenshotId: screenshot.id, fieldConfidence: 0.8, isCurrent: true
-                        ))
-                    }
+                    let snap = MetricSnapshot(
+                        id: ID.new(), workId: existing.id, capturedAt: Date(),
+                        plays: plays, likes: likes, comments: comments, shares: shares, collects: nil,
+                        followersGained: nil, followersLost: nil, completionRate: nil, avgWatchSec: nil,
+                        source: "ocr", screenshotId: screenshot.id, fieldConfidence: 0.8, isCurrent: true
+                    )
+                    try? insertMerged(snap, workId: existing.id)
                     merged += 1
                     continue
                 }
@@ -183,14 +198,13 @@ enum ScreenshotImporter {
                     source: "ocr", createdAt: Date(), updatedAt: Date(), deletedAt: nil
                 )
                 try workRepo.save(work)
-                if plays != nil || likes != nil || comments != nil || shares != nil {
-                    try? snapRepo.insert(MetricSnapshot(
-                        id: ID.new(), workId: id, capturedAt: Date(),
-                        plays: plays, likes: likes, comments: comments, shares: shares, collects: nil,
-                        followersGained: nil, followersLost: nil, completionRate: nil, avgWatchSec: nil,
-                        source: "ocr", screenshotId: screenshot.id, fieldConfidence: 0.8, isCurrent: true
-                    ))
-                }
+                let snap = MetricSnapshot(
+                    id: ID.new(), workId: id, capturedAt: Date(),
+                    plays: plays, likes: likes, comments: comments, shares: shares, collects: nil,
+                    followersGained: nil, followersLost: nil, completionRate: nil, avgWatchSec: nil,
+                    source: "ocr", screenshotId: screenshot.id, fieldConfidence: 0.8, isCurrent: true
+                )
+                try? insertMerged(snap, workId: id)
                 created += 1
             }
             if created == 0 && merged == 0 {
@@ -295,5 +309,107 @@ enum ScreenshotImporter {
 
         try screenshotRepo.updateReview(id: screenshot.id, status: "confirmed", linkedWorkId: workId)
         return ImportResult(message: message, workId: workId)
+    }
+
+    // MARK: 多张截图合并落库（单作品数据 + 作品分析列表跨图合并）
+
+    static func applyMergedWorkGroups(db: SQLiteDatabase, groups: [ScreenshotBatchMerger.WorkGroup],
+                                      screenshotIds: [String]) throws -> BatchImportResult {
+        guard !groups.isEmpty else {
+            throw ServiceError.noData("没有可合并保存的作品数据")
+        }
+        let workRepo = WorkRepo(db: db)
+        let snapRepo = SnapshotRepo(db: db)
+        let screenshotRepo = ScreenshotRepo(db: db)
+
+        func int(_ raw: String) -> Int? {
+            ScreenshotParser.parseNumber(raw).map { Int($0.rounded()) }
+        }
+        func double(_ raw: String) -> Double? {
+            ScreenshotParser.parseNumber(raw)
+        }
+        func percent(_ raw: String) -> Double? {
+            guard let v = double(raw) else { return nil }
+            return v > 1 ? v / 100 : v
+        }
+
+        var created = 0
+        var mergedCount = 0
+        var filledGap = 0
+        var workIds: [String] = []
+        var contributions: [String: [String]] = [:]
+
+        for group in groups {
+            let title = group.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            let publishTime = OCRService.parseDate(group.publishTime)
+            let duration = int(group.duration)
+            let topics = extractTopics(topicsRaw: group.topics, title: title)
+            let existing = try findExisting(workRepo: workRepo, title: title, publishTime: publishTime, duration: duration)
+            let id = existing?.id ?? ID.new()
+            var work = existing ?? Work(
+                id: id, platformWorkId: nil, title: title,
+                dedupeKey: Dedupe.workKey(title: title, publishTime: publishTime, duration: duration, platformId: nil),
+                publishTime: publishTime, durationSec: duration, topics: topics,
+                scene: nil, emotion: nil, openingStyle: nil, coverText: nil, scriptId: nil,
+                source: "ocr", createdAt: Date(), updatedAt: Date(), deletedAt: nil
+            )
+            work.title = keptTitle(work.title, title)
+            work.publishTime = publishTime ?? work.publishTime
+            work.durationSec = duration ?? work.durationSec
+            if !topics.isEmpty { work.topics = topics }
+            if existing == nil { work.source = "ocr" }
+            work.updatedAt = Date()
+            try workRepo.save(work)
+
+            let current = try? snapRepo.current(workId: id)
+            let incoming = MetricSnapshot(
+                id: ID.new(), workId: id, capturedAt: Date(),
+                plays: int(group.plays), likes: int(group.likes), comments: int(group.comments),
+                shares: int(group.shares), collects: int(group.collects),
+                followersGained: int(group.followersGained), followersLost: int(group.followersLost),
+                completionRate: percent(group.completionRate), avgWatchSec: double(group.avgWatchTime),
+                source: "ocr", screenshotId: group.sourceScreenshotIds.first,
+                fieldConfidence: 0.85, isCurrent: true
+            )
+            let incomingValues = MetricValues(incoming)
+            if !incomingValues.isEmpty {
+                let base = current.map(MetricValues.init) ?? MetricValues()
+                filledGap += incomingValues.filledGaps(over: base)
+                let mergedSnap = MetricMerger.mergedSnapshot(workId: id, existing: current, incoming: incoming)
+                try snapRepo.insert(mergedSnap)
+            }
+            if existing == nil { created += 1 } else { mergedCount += 1 }
+            if !workIds.contains(id) { workIds.append(id) }
+            for sid in group.sourceScreenshotIds {
+                var list = contributions[sid] ?? []
+                if !list.contains(id) {
+                    list.append(id)
+                    contributions[sid] = list
+                }
+            }
+        }
+
+        guard !workIds.isEmpty else {
+            throw ServiceError.noData("没有可合并保存的作品数据")
+        }
+        for sid in screenshotIds {
+            let ids = contributions[sid] ?? []
+            let linked: String? = ids.count == 1 ? ids.first : nil
+            try screenshotRepo.updateReview(id: sid, status: "confirmed", linkedWorkId: linked)
+        }
+
+        var message = "已合并 \(screenshotIds.count) 张截图："
+        if created > 0 && mergedCount > 0 {
+            message += "新增 \(created) 条、合并到已有 \(mergedCount) 条作品"
+        } else if created > 0 {
+            message += "新增 \(created) 条作品"
+        } else {
+            message += "合并到已有 \(mergedCount) 条作品"
+        }
+        if filledGap > 0 { message += "，补齐 \(filledGap) 项空缺指标" }
+
+        return BatchImportResult(message: message, workIds: workIds, created: created,
+                                 merged: mergedCount, filledGapCount: filledGap)
     }
 }

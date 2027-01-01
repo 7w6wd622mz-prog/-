@@ -21,6 +21,38 @@ struct ImportView: View {
         return outcomes[currentIndex]
     }
 
+    /// 本次选择里所有「作品类」截图的字段值（当前正在核对的那张以输入框里的编辑值为准）
+    private var workInputs: [ScreenshotBatchMerger.Input] {
+        var inputs: [ScreenshotBatchMerger.Input] = []
+        for outcome in outcomes {
+            guard ScreenshotBatchMerger.isWorkType(outcome.screenType) else { continue }
+            let isCurrent = outcome.record.id == currentOutcome?.record.id
+            var values: [String: String] = [:]
+            for f in outcome.fields {
+                let v: String
+                if isCurrent, let edited = fieldValues[f.fieldKey] {
+                    v = edited
+                } else if f.ambiguity == 2 {
+                    v = f.confirmedValue ?? ""
+                } else {
+                    v = f.confirmedValue ?? f.parsedValue ?? f.rawValue ?? ""
+                }
+                values[f.fieldKey] = v.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            inputs.append(ScreenshotBatchMerger.Input(screenshotId: outcome.record.id,
+                                                      screenType: outcome.screenType, values: values))
+        }
+        return inputs
+    }
+
+    /// 一次选了 2 张及以上作品类截图（单作品数据 / 作品分析）时，给出合并分析方案
+    private var batchPlan: ScreenshotBatchMerger.Plan? {
+        let inputs = workInputs
+        guard inputs.count >= 2 else { return nil }
+        let plan = ScreenshotBatchMerger.plan(inputs: inputs)
+        return plan.canMerge ? plan : nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -38,6 +70,9 @@ struct ImportView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                }
+                if let plan = batchPlan {
+                    batchCard(plan)
                 }
                 if let outcome = currentOutcome {
                     confirmCard(outcome)
@@ -73,12 +108,12 @@ struct ImportView: View {
                         Text("选择抖音截图")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("支持 5 类真实截图：单作品数据详情、作品分析（前几个作品）、粉丝分析、粉丝画像、粉丝兴趣；也兼容账号主页与评论区。先本地 Vision OCR + 规则解析（不联网也能识别），配置 DeepSeek 后再补充结构化；发送给接口的只有识别出的文字，不发送原图。")
+                        Text("支持 5 类真实截图：单作品数据详情、作品分析（前几个作品）、粉丝分析、粉丝画像、粉丝兴趣；也兼容账号主页与评论区。一次可选多张：同一条作品的数据分散在多张截图（如列表 + 详情、上下两屏）时会自动合并为一条并补齐空缺字段，保存时与已有作品数据合并、不会清空原有指标。先本地 Vision OCR + 规则解析（不联网也能识别），配置 DeepSeek 后再补充结构化；发送给接口的只有识别出的文字，不发送原图。")
                             .font(.caption2)
                             .foregroundStyle(Theme.textSecondary)
                     }
                 }
-                PhotosPicker(selection: $pickerItems, maxSelectionCount: 5, matching: .images) {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .images) {
                     Label("从相册选择截图", systemImage: "plus.square.on.square")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
@@ -89,6 +124,75 @@ struct ImportView: View {
                 .disabled(processing)
             }
         }
+    }
+
+    // MARK: 多图合并分析
+
+    private func batchCard(_ plan: ScreenshotBatchMerger.Plan) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title: "多图合并分析",
+                             subtitle: "\(plan.mergedScreenshotIds.count) 张作品截图 → \(plan.groups.count) 条作品，同一作品自动合并并补齐空缺字段")
+                Text("同一作品的数据分散在多张截图时，会按「标题 / 发布时间」自动归为一条，各图非空字段互补；保存时与已有作品数据合并，不会清空原有指标。")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(plan.groups) { group in
+                    batchGroupRow(group)
+                }
+                if plan.filledGapCount > 0 {
+                    Text("跨截图补齐空缺指标 \(plan.filledGapCount) 项")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.green)
+                }
+                Button {
+                    saveMerged(plan)
+                } label: {
+                    Text(saving ? "正在保存…" : "合并保存 \(plan.groups.count) 条作品")
+                }
+                .buttonStyle(PrimaryButtonStyle(disabled: saving))
+                .disabled(saving)
+                .accessibilityIdentifier("batch_merge_save")
+            }
+        }
+    }
+
+    private func batchGroupRow(_ group: ScreenshotBatchMerger.WorkGroup) -> some View {
+        let pairs = group.metricPairs
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .top, spacing: 6) {
+                Text(group.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                Text("\(group.sourceScreenshotIds.count) 张截图")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.purpleLight)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Theme.purple.opacity(0.14)))
+            }
+            if pairs.isEmpty {
+                Text("未识别到指标，保存后可在作品详情里手动补充")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+            } else {
+                Text(pairs.map { "\($0.label) \($0.value)" }.joined(separator: " · "))
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !group.missingMetricLabels.isEmpty {
+                Text("仍缺：\(group.missingMetricLabels.joined(separator: "、"))")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bgDeep.opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.cardStroke, lineWidth: 1))
     }
 
     // MARK: 确认页
@@ -313,17 +417,46 @@ struct ImportView: View {
         advance()
     }
 
+    private func saveMerged(_ plan: ScreenshotBatchMerger.Plan) {
+        guard !saving else { return }
+        saving = true
+        errorText = nil
+        do {
+            let result = try ScreenshotImporter.applyMergedWorkGroups(
+                db: app.db, groups: plan.groups, screenshotIds: plan.mergedScreenshotIds
+            )
+            _ = try? KnowledgeService(db: app.db).rebuild()
+            app.showToast(result.message)
+            let ids = Set(plan.mergedScreenshotIds)
+            doneCount += ids.count
+            outcomes.removeAll { ids.contains($0.record.id) }
+            if outcomes.isEmpty {
+                currentIndex = 0
+                fieldValues = [:]
+                app.showToast("截图处理完成")
+            } else {
+                if currentIndex >= outcomes.count { currentIndex = outcomes.count - 1 }
+                prepareCurrent()
+            }
+        } catch {
+            errorText = error.localizedDescription
+        }
+        saving = false
+    }
+
     private func advance() {
-        if currentIndex + 1 < outcomes.count {
-            currentIndex += 1
-            prepareCurrent()
-        } else {
-            outcomes = []
+        if currentIndex >= 0 && currentIndex < outcomes.count {
+            outcomes.remove(at: currentIndex)
+        }
+        if outcomes.isEmpty {
             currentIndex = 0
             fieldValues = [:]
             if doneCount > 0 {
                 app.showToast("截图处理完成")
             }
+        } else {
+            if currentIndex >= outcomes.count { currentIndex = outcomes.count - 1 }
+            prepareCurrent()
         }
     }
 }

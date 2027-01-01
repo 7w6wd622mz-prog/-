@@ -795,4 +795,159 @@ final class CoreLogicTests: XCTestCase {
             XCTAssertNotNil(error)
         }
     }
+
+    func testWorkEditPreservesSnapshotAndMultiScreenshotBatchMerge() throws {
+        // 1. 保存作品信息不能级联删除快照（此前 INSERT OR REPLACE + ON DELETE CASCADE 会把截图数据清空）
+        let db = try makeDB()
+        let workRepo = WorkRepo(db: db)
+        let snapRepo = SnapshotRepo(db: db)
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let work = Work(id: "edit-w1", platformWorkId: nil, title: "截图识别作品#声控男友", dedupeKey: "edit-dk-1",
+                        publishTime: base, durationSec: 31, topics: ["声控男友"], scene: nil, emotion: nil,
+                        openingStyle: nil, coverText: nil, scriptId: nil, source: "ocr",
+                        createdAt: base, updatedAt: base, deletedAt: nil)
+        try workRepo.save(work)
+        try snapRepo.insert(MetricSnapshot(
+            id: "edit-s1", workId: work.id, capturedAt: base, plays: 12000, likes: 304, comments: 60,
+            shares: 183, collects: 52, followersGained: 45, followersLost: 2,
+            completionRate: 0.0912, avgWatchSec: 8.5, source: "ocr", screenshotId: "shot-1",
+            fieldConfidence: 0.85, isCurrent: true))
+
+        var editedWork = try XCTUnwrap(try workRepo.fetch(id: work.id))
+        editedWork.coverText = "新封面"
+        editedWork.title = "截图识别作品#声控男友（已编辑）"
+        editedWork.updatedAt = Date()
+        try workRepo.save(editedWork)
+        let preserved = try XCTUnwrap(try snapRepo.current(workId: work.id))
+        XCTAssertEqual(preserved.plays, 12000, "保存作品信息后原有截图快照应保留")
+        XCTAssertEqual(preserved.collects, 52)
+        XCTAssertEqual(try snapRepo.history(workId: work.id).count, 1, "保存作品不应丢失历史快照")
+
+        // 2. 更新数据：只改播放，其它字段保留；未改动不产生重复快照；清空输入不清空数据
+        let edit = MetricMerger.manualSnapshot(workId: work.id, existing: preserved, entered: MetricValues(plays: 13000))
+        let editedSnap = try XCTUnwrap(edit)
+        XCTAssertEqual(editedSnap.plays, 13000)
+        XCTAssertEqual(editedSnap.likes, 304)
+        XCTAssertEqual(editedSnap.collects, 52)
+        XCTAssertEqual(editedSnap.followersGained, 45)
+        XCTAssertEqual(try XCTUnwrap(editedSnap.completionRate), 0.0912, accuracy: 0.0001)
+        XCTAssertEqual(editedSnap.source, "manual")
+        XCTAssertNil(editedSnap.screenshotId, "手动更新应作为独立快照记录")
+        try snapRepo.insert(editedSnap)
+        let afterEdit = try XCTUnwrap(try snapRepo.current(workId: work.id))
+        XCTAssertNil(MetricMerger.manualSnapshot(workId: work.id, existing: afterEdit, entered: MetricValues(plays: 13000)), "未改动不应生成重复快照")
+        XCTAssertNil(MetricMerger.manualSnapshot(workId: work.id, existing: afterEdit, entered: MetricValues()), "全部留空不应覆盖已有数据")
+        XCTAssertEqual(try snapRepo.history(workId: work.id).count, 2)
+
+        // 3. 同一作品分两张截图导入：第二张缺播放/点赞时保留第一张的字段
+        func makeRecord(_ result: ScreenshotParseResult, db: SQLiteDatabase) throws -> ScreenshotRecord {
+            let rec = ScreenshotRecord(id: ID.new(), fileName: "t.jpg", localPath: "Screenshots/t.jpg", fileSha256: ID.new(),
+                                       screenType: result.screenType, importedAt: Date(), ocrStatus: "success", ocrText: nil,
+                                       parsedJson: nil, parserEngine: "vision+local", parserVer: "1.1.0",
+                                       linkedWorkId: nil, reviewStatus: "draft")
+            try ScreenshotRepo(db: db).insert(rec)
+            let fields = result.fields.map { pf in
+                ScreenshotField(id: ID.new(), screenshotId: rec.id, fieldKey: pf.key, rawValue: pf.raw ?? pf.value,
+                                parsedValue: pf.value ?? "", normalizedNum: OCRService.parseNumber(pf.value),
+                                confidence: pf.confidence, ambiguity: pf.ambiguity, issueNote: pf.note,
+                                confirmedValue: nil, isConfirmed: false, bboxJson: nil)
+            }
+            try ScreenshotRepo(db: db).replaceFields(screenshotId: rec.id, fields: fields)
+            return rec
+        }
+        let first = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+            ParsedField(key: "title", value: "分屏作品#声控男友", raw: "分屏作品#声控男友", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "publish_time", value: "2026-12-31 20:00", raw: "2026-12-31 20:00", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "likes", value: "304", raw: "304", confidence: 0.85, ambiguity: 0)
+        ], candidates: nil, warnings: nil)
+        let second = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+            ParsedField(key: "title", value: "分屏作品#声控男友", raw: "分屏作品#声控男友", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "publish_time", value: "2026-12-31 20:00", raw: "2026-12-31 20:00", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "collects", value: "52", raw: "52", confidence: 0.85, ambiguity: 0),
+            ParsedField(key: "completion_rate", value: "0.0912", raw: "9.12%", confidence: 0.85, ambiguity: 0)
+        ], candidates: nil, warnings: nil)
+        let rec1 = try makeRecord(first, db: db)
+        let imp1 = try ScreenshotImporter.apply(db: db, screenshot: rec1, screenType: "work_detail",
+                                                fields: try ScreenshotRepo(db: db).fields(screenshotId: rec1.id), values: [:])
+        let rec2 = try makeRecord(second, db: db)
+        let imp2 = try ScreenshotImporter.apply(db: db, screenshot: rec2, screenType: "work_detail",
+                                                fields: try ScreenshotRepo(db: db).fields(screenshotId: rec2.id), values: [:])
+        let wid = try XCTUnwrap(imp1.workId)
+        XCTAssertEqual(imp2.workId, wid, "同作品两屏应合并到同一作品")
+        let union = try XCTUnwrap(try snapRepo.current(workId: wid))
+        XCTAssertEqual(union.plays, 12000, "第二张截图未识别的播放应保留原值")
+        XCTAssertEqual(union.likes, 304)
+        XCTAssertEqual(union.collects, 52)
+        XCTAssertEqual(try XCTUnwrap(union.completionRate), 0.0912, accuracy: 0.0001)
+
+        // 4. 多图合并：作品详情 + 作品分析列表（截断标题前缀匹配、其它作品不误合并）
+        let detailInput = ScreenshotBatchMerger.Input(screenshotId: "shot-detail", screenType: "work_detail", values: [
+            "title": "别跑姐姐#声控男友#氛围感配音#极品青受音", "publish_time": "2026-12-30 21:19",
+            "plays": "13000", "collects": "52", "completion_rate": "0.1128"
+        ])
+        let listInput = ScreenshotBatchMerger.Input(screenshotId: "shot-list", screenType: "work_list", values: [
+            "work_title_1": "新年第一吻#声控男友", "work_publish_time_1": "2027-01-01 00:34",
+            "work_plays_1": "483", "work_likes_1": "15", "work_comments_1": "2", "work_shares_1": "2",
+            "work_title_2": "别跑姐姐#声控男友#氛围感配音#极品青受", "work_publish_time_2": "2026-12-30 21:19",
+            "work_plays_2": "13000", "work_likes_2": "304", "work_comments_2": "60", "work_shares_2": "183",
+            "work_title_3": "我也去#声控男友", "work_publish_time_3": "2026-12-28 21:47",
+            "work_plays_3": "1373", "work_likes_3": "37"
+        ])
+        let plan = ScreenshotBatchMerger.plan(inputs: [detailInput, listInput])
+        XCTAssertTrue(plan.canMerge)
+        XCTAssertEqual(plan.groups.count, 3, "详情与列表中同一作品应合并，其余作品独立成组")
+        XCTAssertEqual(plan.mergedScreenshotIds.count, 2)
+        let mergedGroup = try XCTUnwrap(plan.groups.first { $0.title.hasPrefix("别跑姐姐") })
+        XCTAssertEqual(mergedGroup.likes, "304")
+        XCTAssertEqual(mergedGroup.comments, "60")
+        XCTAssertEqual(mergedGroup.shares, "183")
+        XCTAssertEqual(mergedGroup.collects, "52")
+        XCTAssertEqual(mergedGroup.completionRate, "0.1128")
+        XCTAssertEqual(mergedGroup.sourceScreenshotIds.count, 2)
+        XCTAssertTrue(mergedGroup.sourceTypes.contains("work_detail") && mergedGroup.sourceTypes.contains("work_list"))
+
+        // 5. 合并落库：与已有快照非破坏性合并，截图标记已确认
+        let bdb = try makeDB()
+        let bRec1 = try makeRecord(first, db: bdb)
+        let bRec2 = try makeRecord(second, db: bdb)
+        let planB = ScreenshotBatchMerger.plan(inputs: [
+            ScreenshotBatchMerger.Input(screenshotId: bRec1.id, screenType: "work_detail", values: [
+                "title": "别跑姐姐#声控男友#氛围感配音#极品青受", "publish_time": "2026-12-30 21:19", "duration": "31",
+                "plays": "12000", "likes": "304", "comments": "60", "shares": "183"
+            ]),
+            ScreenshotBatchMerger.Input(screenshotId: bRec2.id, screenType: "work_detail", values: [
+                "title": "别跑姐姐#声控男友#氛围感配音#极品青受", "publish_time": "2026-12-30 21:19",
+                "collects": "52", "completion_rate": "0.0912", "avg_watch_time": "8.5",
+                "followers_gained": "45", "followers_lost": "2"
+            ])
+        ])
+        let batch = try ScreenshotImporter.applyMergedWorkGroups(db: bdb, groups: planB.groups, screenshotIds: [bRec1.id, bRec2.id])
+        XCTAssertEqual(batch.created, 1)
+        let batchWorkId = try XCTUnwrap(batch.workIds.first)
+        let batchSnap = try XCTUnwrap(try SnapshotRepo(db: bdb).current(workId: batchWorkId))
+        XCTAssertEqual(batchSnap.plays, 12000)
+        XCTAssertEqual(batchSnap.likes, 304)
+        XCTAssertEqual(batchSnap.collects, 52)
+        XCTAssertEqual(batchSnap.followersGained, 45)
+        XCTAssertEqual(try XCTUnwrap(batchSnap.avgWatchSec), 8.5, accuracy: 0.0001)
+        let shots = try bdb.query("SELECT review_status, linked_work_id FROM screenshots WHERE id IN (?, ?)", [bRec1.id, bRec2.id])
+        XCTAssertEqual(shots.count, 2)
+        XCTAssertTrue(shots.allSatisfy { ($0.string("review_status") ?? "") == "confirmed" && $0.string("linked_work_id") == batchWorkId })
+
+        let updateGroup = ScreenshotBatchMerger.WorkGroup(
+            id: "g-update", title: "别跑姐姐#声控男友#氛围感配音#极品青受", publishTime: "2026-12-30 21:19",
+            duration: "31", topics: "声控男友", plays: "15000", likes: "", comments: "", shares: "",
+            collects: "60", completionRate: "", avgWatchTime: "", followersGained: "", followersLost: "",
+            trafficIncentive: "", sourceScreenshotIds: [bRec1.id], sourceTypes: ["work_detail"]
+        )
+        let batch2 = try ScreenshotImporter.applyMergedWorkGroups(db: bdb, groups: [updateGroup], screenshotIds: [bRec1.id])
+        XCTAssertEqual(batch2.created, 0)
+        XCTAssertEqual(batch2.merged, 1)
+        let updatedSnap = try XCTUnwrap(try SnapshotRepo(db: bdb).current(workId: batchWorkId))
+        XCTAssertEqual(updatedSnap.plays, 15000)
+        XCTAssertEqual(updatedSnap.collects, 60)
+        XCTAssertEqual(updatedSnap.likes, 304, "二次合并应保留未提供的点赞")
+        XCTAssertEqual(updatedSnap.followersGained, 45, "二次合并应保留未提供的涨粉")
+    }
 }

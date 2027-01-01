@@ -21,11 +21,29 @@ struct WorkRepo {
     }
 
     func save(_ w: Work) throws {
+        // 必须用 UPSERT 而不是 INSERT OR REPLACE：REPLACE 会先删掉旧作品行，
+        // 在 work_metric_snapshots / work_analyses 的 ON DELETE CASCADE 下会把历史快照与分析一起删掉
         try db.run("""
-        INSERT OR REPLACE INTO works
+        INSERT INTO works
         (id, platform_work_id, title, dedupe_key, publish_time, duration_sec, topics_json,
          scene, emotion, opening_style, cover_text, script_id, source, created_at, updated_at, deleted_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          platform_work_id = excluded.platform_work_id,
+          title = excluded.title,
+          dedupe_key = excluded.dedupe_key,
+          publish_time = excluded.publish_time,
+          duration_sec = excluded.duration_sec,
+          topics_json = excluded.topics_json,
+          scene = excluded.scene,
+          emotion = excluded.emotion,
+          opening_style = excluded.opening_style,
+          cover_text = excluded.cover_text,
+          script_id = excluded.script_id,
+          source = excluded.source,
+          created_at = excluded.created_at,
+          updated_at = excluded.updated_at,
+          deleted_at = excluded.deleted_at
         """, [
             w.id, w.platformWorkId, w.title, w.dedupeKey, w.publishTime, w.durationSec,
             JSONCoding.encode(w.topics), w.scene, w.emotion, w.openingStyle, w.coverText,

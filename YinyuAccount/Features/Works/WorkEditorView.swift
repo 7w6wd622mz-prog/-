@@ -26,6 +26,7 @@ struct WorkEditorView: View {
     @State private var completionText = ""
     @State private var avgWatchText = ""
 
+    @State private var hasExistingSnapshot = false
     @State private var loaded = false
     @State private var errorText: String?
 
@@ -39,7 +40,7 @@ struct WorkEditorView: View {
                     GlassCard {
                         VStack(spacing: 14) {
                             SectionTitle(title: isEditing ? "编辑作品" : "手动添加作品")
-                            LabeledField(label: "标题（必填）", text: $title, placeholder: "作品标题")
+                            LabeledField(label: "标题（必填）", text: $title, placeholder: "作品标题", fieldId: "editor_title")
                             Toggle(isOn: $hasPublishTime) {
                                 Text("填写发布时间").font(.caption).foregroundStyle(Theme.textSecondary)
                             }
@@ -49,9 +50,9 @@ struct WorkEditorView: View {
                                     .font(.caption)
                                     .foregroundStyle(Theme.textSecondary)
                             }
-                            LabeledField(label: "时长（秒）", text: $durationText, placeholder: "如 45", keyboard: .numberPad)
-                            LabeledField(label: "话题（空格分隔）", text: $topicsText, placeholder: "#声控男友 #氛围感配音")
-                            LabeledField(label: "封面文字", text: $coverText, placeholder: "可选")
+                            LabeledField(label: "时长（秒）", text: $durationText, placeholder: "如 45", keyboard: .numberPad, fieldId: "editor_duration")
+                            LabeledField(label: "话题（空格分隔）", text: $topicsText, placeholder: "#声控男友 #氛围感配音", fieldId: "editor_topics")
+                            LabeledField(label: "封面文字", text: $coverText, placeholder: "可选", fieldId: "editor_cover")
                         }
                     }
 
@@ -81,23 +82,31 @@ struct WorkEditorView: View {
 
                     GlassCard {
                         VStack(spacing: 14) {
-                            SectionTitle(title: isEditing ? "记录新数据（留空则不更新）" : "指标（可选，可稍后补充）")
-                            LabeledField(label: "播放量", text: $playsText, placeholder: "如 12000 或 1.2万", keyboard: .numbersAndPunctuation)
+                            SectionTitle(title: isEditing ? "作品数据（已带入当前数据）" : "指标（可选，可稍后补充）",
+                                         subtitle: isEditing ? "修改任意一项即可；留空的字段会保留原有数据，不会被清空" : nil)
+                            LabeledField(label: "播放量", text: $playsText, placeholder: "如 12000 或 1.2万", keyboard: .numbersAndPunctuation, fieldId: "editor_plays")
                             HStack(spacing: 10) {
-                                LabeledField(label: "点赞", text: $likesText, placeholder: "如 800", keyboard: .numberPad)
-                                LabeledField(label: "评论", text: $commentsText, placeholder: "如 60", keyboard: .numberPad)
+                                LabeledField(label: "点赞", text: $likesText, placeholder: "如 800", keyboard: .numberPad, fieldId: "editor_likes")
+                                LabeledField(label: "评论", text: $commentsText, placeholder: "如 60", keyboard: .numberPad, fieldId: "editor_comments")
                             }
                             HStack(spacing: 10) {
-                                LabeledField(label: "分享", text: $sharesText, placeholder: "如 30", keyboard: .numberPad)
-                                LabeledField(label: "收藏", text: $collectsText, placeholder: "如 120", keyboard: .numberPad)
+                                LabeledField(label: "分享", text: $sharesText, placeholder: "如 30", keyboard: .numberPad, fieldId: "editor_shares")
+                                LabeledField(label: "收藏", text: $collectsText, placeholder: "如 120", keyboard: .numberPad, fieldId: "editor_collects")
                             }
                             HStack(spacing: 10) {
-                                LabeledField(label: "涨粉", text: $gainedText, placeholder: "如 45", keyboard: .numberPad)
-                                LabeledField(label: "脱粉", text: $lostText, placeholder: "如 2", keyboard: .numberPad)
+                                LabeledField(label: "涨粉", text: $gainedText, placeholder: "如 45", keyboard: .numberPad, fieldId: "editor_gained")
+                                LabeledField(label: "脱粉", text: $lostText, placeholder: "如 2", keyboard: .numberPad, fieldId: "editor_lost")
                             }
                             HStack(spacing: 10) {
-                                LabeledField(label: "完播率（%）", text: $completionText, placeholder: "如 32.1", keyboard: .decimalPad)
-                                LabeledField(label: "平均播放(秒)", text: $avgWatchText, placeholder: "如 18.5", keyboard: .decimalPad)
+                                LabeledField(label: "完播率（%）", text: $completionText, placeholder: "如 32.1", keyboard: .decimalPad, fieldId: "editor_completion")
+                                LabeledField(label: "平均播放(秒)", text: $avgWatchText, placeholder: "如 18.5", keyboard: .decimalPad, fieldId: "editor_avgwatch")
+                            }
+                            if isEditing && hasExistingSnapshot {
+                                Text("当前已有截图识别或历史录入的数据，已全部带入上方输入框；保存时会与原有数据合并，不会清空任何已有指标。")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textTertiary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -112,6 +121,7 @@ struct WorkEditorView: View {
                         Text(isEditing ? "保存修改" : "保存作品")
                     }
                     .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("editor_save")
                 }
                 .padding(16)
                 .padding(.bottom, 30)
@@ -140,6 +150,29 @@ struct WorkEditorView: View {
         emotion = work.emotion ?? ""
         openingStyle = work.openingStyle ?? ""
         coverText = work.coverText ?? ""
+
+        // 带入当前快照（包含截图识别填入的数据）：编辑时不再显示为空白，保存时也不会清空未改动的指标
+        if let snap = try? SnapshotRepo(db: app.db).current(workId: workId) {
+            hasExistingSnapshot = true
+            playsText = snap.plays.map { String($0) } ?? ""
+            likesText = snap.likes.map { String($0) } ?? ""
+            commentsText = snap.comments.map { String($0) } ?? ""
+            sharesText = snap.shares.map { String($0) } ?? ""
+            collectsText = snap.collects.map { String($0) } ?? ""
+            gainedText = snap.followersGained.map { String($0) } ?? ""
+            lostText = snap.followersLost.map { String($0) } ?? ""
+            completionText = snap.completionRate.map { Self.formatDecimal($0 * 100) } ?? ""
+            avgWatchText = snap.avgWatchSec.map { Self.formatDecimal($0) } ?? ""
+        }
+    }
+
+    private static func formatDecimal(_ value: Double) -> String {
+        if value == value.rounded() { return String(Int(value)) }
+        let s = String(format: "%.2f", value)
+        var trimmed = s
+        while trimmed.hasSuffix("0") { trimmed.removeLast() }
+        if trimmed.hasSuffix(".") { trimmed.removeLast() }
+        return trimmed
     }
 
     private func parseNumberField(_ text: String) -> Double? {
@@ -190,6 +223,8 @@ struct WorkEditorView: View {
             work.coverText = coverText.isEmpty ? nil : coverText
             work.updatedAt = Date()
             if !isEditing { work.source = "manual" }
+            // 先读取当前快照，再保存作品信息：保存后仍以当前快照为基准做非破坏性合并
+            let existingSnap = try snapRepo.current(workId: work.id)
             try workRepo.save(work)
 
             let plays = parseNumberField(playsText).map { Int($0.rounded()) }
@@ -203,15 +238,13 @@ struct WorkEditorView: View {
             if let c = completion, c > 1 { completion = c / 100 }
             let avgWatch = parseNumberField(avgWatchText)
 
-            if plays != nil || likes != nil || comments != nil || shares != nil || collects != nil ||
-                gained != nil || lost != nil || completion != nil || avgWatch != nil {
-                let snapshot = MetricSnapshot(
-                    id: ID.new(), workId: work.id, capturedAt: Date(),
-                    plays: plays, likes: likes, comments: comments, shares: shares, collects: collects,
-                    followersGained: gained, followersLost: lost,
-                    completionRate: completion, avgWatchSec: avgWatch,
-                    source: "manual", screenshotId: nil, fieldConfidence: 1.0, isCurrent: true
-                )
+            // 编辑时以当前快照为基准做非破坏性合并：留空字段保留原值，完全一致则不产生重复快照
+            let entered = MetricValues(
+                plays: plays, likes: likes, comments: comments, shares: shares, collects: collects,
+                followersGained: gained, followersLost: lost,
+                completionRate: completion, avgWatchSec: avgWatch
+            )
+            if let snapshot = MetricMerger.manualSnapshot(workId: work.id, existing: existingSnap, entered: entered) {
                 try snapRepo.insert(snapshot)
             }
             _ = try? KnowledgeService(db: app.db).rebuild()

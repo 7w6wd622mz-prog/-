@@ -567,6 +567,168 @@ struct TestMain {
             let fii = FanInsightStore(db: sdb).latestInterest()
             check(fii?.top == "随拍" && fii?.list.count == 7 && fii?.searches == ["民国风 568", "少帅 478", "民国爱情 329"], "导入：粉丝兴趣落库", "top=\(fii?.top ?? "nil") searches=\(fii?.searches ?? [])")
 
+            // 6.5) 编辑/更新数据与多图合并：不覆盖已有指标
+            let mpath = "/tmp/yinyu-linux-check-merge.sqlite"
+            try? FileManager.default.removeItem(atPath: mpath)
+            let mdb = try SQLiteDatabase(path: mpath)
+            try Migrations.migrate(mdb)
+            let mWorkRepo = WorkRepo(db: mdb)
+            let mSnapRepo = SnapshotRepo(db: mdb)
+            let mergeWork = Work(
+                id: "merge-work", platformWorkId: nil, title: "截图识别作品#声控男友", dedupeKey: "merge-dk",
+                publishTime: ScreenshotParser.parseDate("2026-12-30 21:19"), durationSec: 31,
+                topics: ["声控男友"], scene: nil, emotion: nil, openingStyle: nil, coverText: nil, scriptId: nil,
+                source: "ocr", createdAt: Date(), updatedAt: Date(), deletedAt: nil
+            )
+            try mWorkRepo.save(mergeWork)
+            try mSnapRepo.insert(MetricSnapshot(
+                id: "merge-snap-1", workId: mergeWork.id, capturedAt: Date(),
+                plays: 12000, likes: 304, comments: 60, shares: 183, collects: 52,
+                followersGained: nil, followersLost: nil, completionRate: 0.0912, avgWatchSec: nil,
+                source: "ocr", screenshotId: "shot-old", fieldConfidence: 0.85, isCurrent: true
+            ))
+            let baseSnap = try mSnapRepo.current(workId: mergeWork.id)
+            let edit1 = MetricMerger.manualSnapshot(workId: mergeWork.id, existing: baseSnap, entered: MetricValues(plays: 13000))
+            check(edit1?.plays == 13000 && edit1?.likes == 304 && edit1?.comments == 60 && edit1?.shares == 183 && edit1?.collects == 52 && abs((edit1?.completionRate ?? 0) - 0.0912) < 0.0001, "编辑：只改播放不清空其它指标", "plays=\(edit1?.plays ?? -1) likes=\(edit1?.likes ?? -1) collects=\(edit1?.collects ?? -1)")
+            check(edit1?.source == "manual" && edit1?.screenshotId == nil, "编辑：手动快照独立记录", "source=\(edit1?.source ?? "nil") sid=\(edit1?.screenshotId ?? "nil")")
+            if let edit1 = edit1 { try mSnapRepo.insert(edit1) }
+            let afterEdit = try mSnapRepo.current(workId: mergeWork.id)
+            let editSame = MetricMerger.manualSnapshot(workId: mergeWork.id, existing: afterEdit, entered: MetricValues(plays: 13000))
+            let historyAfterSame = try mSnapRepo.history(workId: mergeWork.id).count
+            check(editSame == nil && historyAfterSame == 2, "编辑：未改动不产生重复快照", "history=\(historyAfterSame)")
+            check(MetricMerger.manualSnapshot(workId: mergeWork.id, existing: afterEdit, entered: MetricValues()) == nil, "编辑：全部留空不覆盖已有数据")
+            let editZero = MetricMerger.manualSnapshot(workId: mergeWork.id, existing: afterEdit, entered: MetricValues(likes: 0))
+            check(editZero?.likes == 0 && editZero?.comments == 60 && editZero?.plays == 13000, "编辑：显式填 0 生效且其它字段保留", "likes=\(editZero?.likes ?? -1) comments=\(editZero?.comments ?? -1)")
+
+            // 单张截图再次导入：只填部分字段时保留旧字段
+            let p1 = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+                ParsedField(key: "title", value: "分屏作品#声控男友", raw: "分屏作品#声控男友", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "publish_time", value: "2026-12-31 20:00", raw: "2026-12-31 20:00", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "likes", value: "304", raw: "304", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil)
+            ], candidates: nil, warnings: nil)
+            let p2 = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
+                ParsedField(key: "title", value: "分屏作品#声控男友", raw: "分屏作品#声控男友", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "publish_time", value: "2026-12-31 20:00", raw: "2026-12-31 20:00", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "collects", value: "52", raw: "52", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil),
+                ParsedField(key: "completion_rate", value: "0.0912", raw: "9.12%", confidence: 0.85, ambiguity: 0, note: nil, bbox: nil)
+            ], candidates: nil, warnings: nil)
+            let pRec1 = try screenshotRow(mdb, type: "work_detail", result: p1)
+            let pImp1 = try ScreenshotImporter.apply(db: mdb, screenshot: pRec1, screenType: "work_detail",
+                                                    fields: try ScreenshotRepo(db: mdb).fields(screenshotId: pRec1.id), values: [:])
+            let pRec2 = try screenshotRow(mdb, type: "work_detail", result: p2)
+            let pImp2 = try ScreenshotImporter.apply(db: mdb, screenshot: pRec2, screenType: "work_detail",
+                                                    fields: try ScreenshotRepo(db: mdb).fields(screenshotId: pRec2.id), values: [:])
+            check(pImp1.workId != nil && pImp1.workId == pImp2.workId, "单张导入：同作品两屏合并到同一作品", "id1=\(pImp1.workId ?? "nil") id2=\(pImp2.workId ?? "nil")")
+            if let sid = pImp2.workId {
+                let ps = try SnapshotRepo(db: mdb).current(workId: sid)
+                check(ps?.plays == 12000 && ps?.likes == 304 && ps?.collects == 52 && abs((ps?.completionRate ?? 0) - 0.0912) < 0.0001, "单张导入：第二张缺播放/点赞时保留旧值", "plays=\(ps?.plays ?? -1) likes=\(ps?.likes ?? -1) collects=\(ps?.collects ?? -1)")
+            } else {
+                check(false, "单张导入：第二张缺播放/点赞时保留旧值", "无作品 id")
+            }
+
+            // 多图合并：单作品详情分两屏
+            let detailA = ScreenshotBatchMerger.Input(screenshotId: "shot-a", screenType: "work_detail", values: [
+                "title": "别跑姐姐#声控男友#氛围感配音#极品青受", "publish_time": "2026-12-30 21:19", "duration": "31",
+                "plays": "12000", "likes": "304", "comments": "60", "shares": "183"
+            ])
+            let detailB = ScreenshotBatchMerger.Input(screenshotId: "shot-b", screenType: "work_detail", values: [
+                "title": "别跑姐姐#声控男友#氛围感配音#极品青受", "publish_time": "2026-12-30 21:19",
+                "collects": "52", "completion_rate": "0.0912", "avg_watch_time": "8.5",
+                "followers_gained": "45", "followers_lost": "2"
+            ])
+            let planA = ScreenshotBatchMerger.plan(inputs: [detailA, detailB])
+            check(planA.groups.count == 1 && planA.canMerge && planA.mergedScreenshotIds.count == 2, "多图合并：单作品两屏归为一条", "groups=\(planA.groups.count) merged=\(planA.mergedScreenshotIds.count) can=\(planA.canMerge)")
+            if let g = planA.groups.first {
+                check(g.plays == "12000" && g.likes == "304" && g.collects == "52" && g.completionRate == "0.0912" && g.followersGained == "45" && g.avgWatchTime == "8.5", "多图合并：两屏字段补齐", "plays=\(g.plays) collects=\(g.collects) comp=\(g.completionRate) gained=\(g.followersGained)")
+                check(g.sourceScreenshotIds.count == 2 && g.missingMetricLabels.isEmpty, "多图合并：来源与字段齐全", "src=\(g.sourceScreenshotIds) missing=\(g.missingMetricLabels)")
+            }
+            check(planA.filledGapCount == 5, "多图合并：统计补齐空缺数", "gap=\(planA.filledGapCount)")
+
+            // 多图合并：作品详情 + 作品分析列表（含截断标题前缀匹配、其它作品不误合并）
+            let detailC = ScreenshotBatchMerger.Input(screenshotId: "shot-c", screenType: "work_detail", values: [
+                "title": "别跑姐姐#声控男友#氛围感配音#极品青受音", "publish_time": "2026-12-30 21:19",
+                "plays": "13000", "collects": "52", "completion_rate": "0.1128"
+            ])
+            let listD = ScreenshotBatchMerger.Input(screenshotId: "shot-d", screenType: "work_list", values: [
+                "work_title_1": "新年第一吻#声控男友", "work_publish_time_1": "2027-01-01 00:34", "work_duration_1": "23",
+                "work_plays_1": "483", "work_likes_1": "15", "work_comments_1": "2", "work_shares_1": "2",
+                "work_title_2": "别跑姐姐#声控男友#氛围感配音#极品青受", "work_publish_time_2": "2026-12-30 21:19", "work_duration_2": "31",
+                "work_plays_2": "13000", "work_likes_2": "304", "work_comments_2": "60", "work_shares_2": "183",
+                "work_title_3": "我也去#声控男友", "work_publish_time_3": "2026-12-28 21:47",
+                "work_plays_3": "1373", "work_likes_3": "37", "work_comments_3": "4", "work_shares_3": "3"
+            ])
+            let planC = ScreenshotBatchMerger.plan(inputs: [detailC, listD])
+            check(planC.groups.count == 3 && planC.mergedScreenshotIds == ["shot-c", "shot-d"], "多图合并：详情+列表按前缀归并", "groups=\(planC.groups.map { $0.title }) merged=\(planC.mergedScreenshotIds)")
+            if let g = planC.groups.first(where: { $0.title.hasPrefix("别跑姐姐") }) {
+                check(g.likes == "304" && g.comments == "60" && g.shares == "183" && g.collects == "52" && g.completionRate == "0.1128", "多图合并：列表指标补详情空缺", "likes=\(g.likes) collects=\(g.collects) comp=\(g.completionRate)")
+                check(g.sourceScreenshotIds.count == 2 && g.sourceTypes.contains("work_detail") && g.sourceTypes.contains("work_list"), "多图合并：跨类型来源", "src=\(g.sourceTypes)")
+                check(g.missingMetricLabels == ["平均播放", "涨粉", "脱粉"], "多图合并：仍缺字段提示", "missing=\(g.missingMetricLabels)")
+            } else {
+                check(false, "多图合并：详情+列表归并", "未找到合并组")
+            }
+            check(planC.groups.contains(where: { $0.title.contains("新年第一吻") && $0.plays == "483" }), "多图合并：列表其它作品保留独立")
+            check(planC.groups.contains(where: { $0.title.contains("我也去") && $0.sourceScreenshotIds == ["shot-d"] }), "多图合并：未出现在详情中的作品为独立组")
+
+            // 多图合并：滚动重叠的列表截图合并同一作品
+            let scroll1 = ScreenshotBatchMerger.Input(screenshotId: "scroll-1", screenType: "work_list", values: [
+                "work_title_1": "重叠作品#声控男友", "work_publish_time_1": "2026-12-20 10:00", "work_plays_1": "2000",
+                "work_title_2": "旧作品", "work_publish_time_2": "2026-12-01 10:00", "work_plays_2": "900"
+            ])
+            let scroll2 = ScreenshotBatchMerger.Input(screenshotId: "scroll-2", screenType: "work_list", values: [
+                "work_title_1": "重叠作品#声控男友", "work_publish_time_1": "2026-12-20 10:00", "work_likes_1": "88", "work_comments_1": "9",
+                "work_title_2": "旧作品", "work_publish_time_2": "2026-12-20 10:00", "work_plays_2": "600"
+            ])
+            let planScroll = ScreenshotBatchMerger.plan(inputs: [scroll1, scroll2])
+            check(planScroll.groups.count == 3, "多图合并：同名不同发布时间不合并", "titles=\(planScroll.groups.map { "\($0.title)@\($0.publishTime)" })")
+            if let g = planScroll.groups.first(where: { $0.title.hasPrefix("重叠作品") }) {
+                check(g.plays == "2000" && g.likes == "88" && g.comments == "9" && g.sourceScreenshotIds.count == 2, "多图合并：滚动重叠作品字段互补", "plays=\(g.plays) likes=\(g.likes) src=\(g.sourceScreenshotIds.count)")
+            } else {
+                check(false, "多图合并：滚动重叠作品字段互补", "missing")
+            }
+
+            // 多图合并落库：直接与已有快照合并，保留其它指标
+            let bpath = "/tmp/yinyu-linux-check-batch.sqlite"
+            try? FileManager.default.removeItem(atPath: bpath)
+            let bdb = try SQLiteDatabase(path: bpath)
+            try Migrations.migrate(bdb)
+            let b1 = try screenshotRow(bdb, type: "work_detail", result: p1)
+            let b2 = try screenshotRow(bdb, type: "work_detail", result: p2)
+            let planB = ScreenshotBatchMerger.plan(inputs: [
+                ScreenshotBatchMerger.Input(screenshotId: b1.id, screenType: "work_detail", values: detailA.values),
+                ScreenshotBatchMerger.Input(screenshotId: b2.id, screenType: "work_detail", values: detailB.values)
+            ])
+            let batchRes = try ScreenshotImporter.applyMergedWorkGroups(db: bdb, groups: planB.groups, screenshotIds: [b1.id, b2.id])
+            check(batchRes.created == 1 && batchRes.workIds.count == 1 && batchRes.message.contains("补齐"), "合并落库：新增 1 条并提示补齐", batchRes.message)
+            if let bid = batchRes.workIds.first {
+                let bsnap = try SnapshotRepo(db: bdb).current(workId: bid)
+                check(bsnap?.plays == 12000 && bsnap?.likes == 304 && bsnap?.collects == 52 && bsnap?.followersGained == 45 && bsnap?.avgWatchSec == 8.5, "合并落库：详情两屏指标齐全", "plays=\(bsnap?.plays ?? -1) collects=\(bsnap?.collects ?? -1) gained=\(bsnap?.followersGained ?? -1)")
+                let bwork = try WorkRepo(db: bdb).fetch(id: bid)
+                check(bwork?.title == "别跑姐姐#声控男友#氛围感配音#极品青受" && bwork?.durationSec == 31, "合并落库：作品标题与时长", "title=\(bwork?.title ?? "nil") dur=\(bwork?.durationSec ?? -1)")
+                let srows = try bdb.query("SELECT id, review_status, linked_work_id FROM screenshots WHERE id IN (?, ?)", [b1.id, b2.id])
+                check(srows.count == 2 && srows.allSatisfy { ($0.string("review_status") ?? "") == "confirmed" && $0.string("linked_work_id") == bid }, "合并落库：两张截图标记已确认并关联作品", "rows=\(srows.count)")
+                // 再次合并同作品：保留旧数据，只更新新值
+                let updateGroup = ScreenshotBatchMerger.WorkGroup(
+                    id: "g-update", title: "别跑姐姐#声控男友#氛围感配音#极品青受", publishTime: "2026-12-30 21:19",
+                    duration: "31", topics: "声控男友", plays: "15000", likes: "", comments: "", shares: "",
+                    collects: "60", completionRate: "", avgWatchTime: "", followersGained: "", followersLost: "",
+                    trafficIncentive: "", sourceScreenshotIds: [b1.id], sourceTypes: ["work_detail"]
+                )
+                let batchRes2 = try ScreenshotImporter.applyMergedWorkGroups(db: bdb, groups: [updateGroup], screenshotIds: [b1.id])
+                check(batchRes2.created == 0 && batchRes2.merged == 1, "合并落库：已有作品二次合并", batchRes2.message)
+                let bsnap2 = try SnapshotRepo(db: bdb).current(workId: bid)
+                check(bsnap2?.plays == 15000 && bsnap2?.collects == 60 && bsnap2?.likes == 304 && bsnap2?.followersGained == 45, "合并落库：二次合并保留未提供的指标", "plays=\(bsnap2?.plays ?? -1) likes=\(bsnap2?.likes ?? -1) gained=\(bsnap2?.followersGained ?? -1)")
+                // 合并计划里的详情+列表落库
+                guard let gMerge = planC.groups.first(where: { $0.title.hasPrefix("别跑姐姐") }) else { return }
+                let batchRes3 = try ScreenshotImporter.applyMergedWorkGroups(db: bdb, groups: planC.groups, screenshotIds: ["shot-c", "shot-d"])
+                check(batchRes3.created == 2 && batchRes3.merged == 1, "合并落库：详情+列表新增与合并", batchRes3.message)
+                let bsnap3 = try SnapshotRepo(db: bdb).current(workId: bid)
+                check(bsnap3?.plays == 13000 && bsnap3?.likes == 304 && bsnap3?.collects == 52 && bsnap3?.followersGained == 45, "合并落库：列表+详情与旧快照合并", "plays=\(bsnap3?.plays ?? -1) likes=\(bsnap3?.likes ?? -1) gained=\(bsnap3?.followersGained ?? -1)")
+                _ = gMerge
+            } else {
+                check(false, "合并落库：作品 id", "missing")
+            }
+
             // 7) 合并逻辑：本地字段优先，AI 只补缺
             let localOnly = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [ParsedField(key: "plays", value: "12000", raw: "1.2万", confidence: 0.86, ambiguity: 0, note: nil, bbox: nil)], candidates: nil, warnings: nil)
             let aiExtra = ScreenshotParseResult(schemaVersion: 1, screenType: "work_detail", fields: [
