@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 @testable import YinyuAccount
 
 final class CoreLogicTests: XCTestCase {
@@ -1153,5 +1154,34 @@ final class CoreLogicTests: XCTestCase {
         } catch {
             XCTAssertTrue(true)
         }
+    }
+
+    // MARK: v2.3 开屏界面与背景音乐同步
+
+    func testSplashPlanSyncAndAudioAsset() throws {
+        XCTAssertEqual(SplashPlan.fallbackDuration, 9.45, accuracy: 0.0001)
+        XCTAssertEqual(SplashPlan.progress(elapsed: 0, duration: 9.45), 0, accuracy: 0.0001)
+        XCTAssertEqual(SplashPlan.progress(elapsed: 4.725, duration: 9.45), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(SplashPlan.progress(elapsed: 12, duration: 9.45), 1, accuracy: 0.0001)
+        XCTAssertEqual(SplashPlan.progress(elapsed: 1, duration: 0), 1, accuracy: 0.0001)
+        XCTAssertEqual(SplashPlan.remainingSeconds(elapsed: 0, duration: 9.45), 10)
+        XCTAssertEqual(SplashPlan.remainingSeconds(elapsed: 9.45, duration: 9.45), 0)
+        XCTAssertEqual(SplashPlan.exitOpacity(0.5), 1)
+        XCTAssertEqual(SplashPlan.exitOpacity(1.0), 0)
+        XCTAssertEqual(SplashPlan.visibleText(SplashPlan.welcome, p: 1), "欢迎登录音羽陪跑账号运营分析工作台")
+        XCTAssertGreaterThan(SplashPlan.visibleCharacterCount(SplashPlan.welcome, p: 0.3), 0)
+        XCTAssertEqual(SplashPlan.hudReveal(2, p: 0.62), 1)
+        XCTAssertEqual(SplashPlan.stageText(0.97), "工作台已就绪")
+        XCTAssertEqual(SplashPlan.waveform.count, 90)
+        XCTAssertEqual(SplashPlan.brand, "音羽陪跑")
+        XCTAssertEqual(SplashPlan.watermark, "本软件由然羽工作室独家授权")
+        XCTAssertEqual(SplashPlan.timeCode(9.45), "00:09")
+
+        // 开屏背景音乐必须已打包进 App，时长与上传视频一致（9.4 秒左右）
+        let url = try XCTUnwrap(SplashPlan.audioURL(), "开屏背景音乐 splash_bgm.m4a 未打包进 App")
+        XCTAssertEqual(url.pathExtension.lowercased(), "m4a")
+        let player = try AVAudioPlayer(contentsOf: url)
+        XCTAssertGreaterThan(player.duration, 8.5, "开屏音乐时长过短")
+        XCTAssertLessThan(player.duration, 10.5, "开屏音乐时长过长")
     }
 }

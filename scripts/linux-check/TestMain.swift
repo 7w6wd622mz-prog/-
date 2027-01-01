@@ -1242,6 +1242,27 @@ struct TestMain {
             try BackupService(db: db).clearBusinessData()
             check(try CopyDraftRepo(db: db).fetchAll().isEmpty, "文案库：清空业务数据时一并清理")
 
+            // MARK: v2.3 开屏动画与背景音乐同步逻辑（SplashPlan）
+            check(SplashPlan.fallbackDuration == 9.45 && abs(SplashPlan.fallbackDuration - 9.45) < 0.0001, "开屏：兜底时长与视频一致", "\(SplashPlan.fallbackDuration)")
+            check(SplashPlan.progress(elapsed: 0, duration: 9.45) == 0 && abs(SplashPlan.progress(elapsed: 4.725, duration: 9.45) - 0.5) < 0.0001, "开屏：进度随时间线性映射")
+            check(SplashPlan.progress(elapsed: 9.45, duration: 9.45) == 1 && SplashPlan.progress(elapsed: 12, duration: 9.45) == 1 && SplashPlan.progress(elapsed: -1, duration: 9.45) == 0, "开屏：进度钳制在 0...1")
+            check(SplashPlan.progress(elapsed: 1, duration: 0) == 1 && SplashPlan.progress(elapsed: 1, duration: .nan) == 1, "开屏：异常时长兜底完成")
+            check(SplashPlan.remainingSeconds(elapsed: 0, duration: 9.45) == 10 && SplashPlan.remainingSeconds(elapsed: 5.2, duration: 9.45) == 5 && SplashPlan.remainingSeconds(elapsed: 9.45, duration: 9.45) == 0, "开屏：剩余秒数向上取整")
+            check(SplashPlan.reveal(0.1, start: 0.2, end: 0.4) == 0 && SplashPlan.reveal(0.5, start: 0.2, end: 0.4) == 1 && SplashPlan.reveal(0.3, start: 0.2, end: 0.4) > 0.8, "开屏：区间揭示缓动（easeOutCubic）")
+            check(SplashPlan.exitOpacity(0.5) == 1 && SplashPlan.exitOpacity(1.0) == 0 && abs(SplashPlan.exitOpacity(0.97) - 0.5) < 0.0001, "开屏：结尾淡出 0.94→1 到 0", "\(SplashPlan.exitOpacity(0.97))")
+            check(SplashPlan.visibleCharacterCount(SplashPlan.welcome, p: 0) == 0 && SplashPlan.visibleCharacterCount(SplashPlan.welcome, p: 1) == SplashPlan.welcome.count && SplashPlan.visibleText(SplashPlan.welcome, p: 1) == SplashPlan.welcome, "开屏：欢迎语打字机首尾", "count=\(SplashPlan.welcome.count)")
+            let midTyped = SplashPlan.visibleText(SplashPlan.welcome, p: 0.3)
+            check(SplashPlan.welcome.hasPrefix(midTyped) && midTyped.count > 0 && midTyped.count < SplashPlan.welcome.count, "开屏：欢迎语中途部分显示", "mid=\(midTyped)")
+            check(SplashPlan.hudReveal(0, p: 0.24) == 0 && SplashPlan.hudReveal(2, p: 0.62) == 1 && SplashPlan.hudReveal(0, p: 0.3) > 0, "开屏：三条 HUD 依次点亮")
+            check(SplashPlan.stageText(0.1) == "正在启动核心服务" && SplashPlan.stageText(0.3) == "正在加载截图识别引擎" && SplashPlan.stageText(0.6) == "正在连接 AI 分析链路" && SplashPlan.stageText(0.8) == "正在校准工作台界面" && SplashPlan.stageText(0.97) == "工作台已就绪", "开屏：状态文案随进度切换")
+            check(SplashPlan.timeCode(0) == "00:00" && SplashPlan.timeCode(9.45) == "00:09" && SplashPlan.timeCode(65.9) == "01:05", "开屏：时间码格式")
+            check(SplashPlan.waveform.count == 90 && (SplashPlan.waveform.max() ?? 0) <= 1.0 && (SplashPlan.waveform.min() ?? 1) >= 0.0, "开屏：真实音频波形 90 段归一化", "n=\(SplashPlan.waveform.count)")
+            check(SplashPlan.resample(SplashPlan.waveform, count: 30).count == 30 && SplashPlan.resample(SplashPlan.waveform, count: 0).isEmpty, "开屏：波形重采样边界")
+            check(SplashPlan.isBarPlayed(index: 0, count: 90, progress: 0.5) && !SplashPlan.isBarPlayed(index: 80, count: 90, progress: 0.5) && !SplashPlan.isBarPlayed(index: 0, count: 90, progress: 0), "开屏：波形按进度点亮")
+            check(SplashPlan.staticPreviewProgress > 0.6 && SplashPlan.staticPreviewProgress < 0.94 && SplashPlan.exitOpacity(SplashPlan.staticPreviewProgress) == 1, "开屏：UI 测试定格进度不触发淡出")
+            check(SplashPlan.brand == "音羽陪跑" && SplashPlan.watermark == "本软件由然羽工作室独家授权" && SplashPlan.welcome == "欢迎登录音羽陪跑账号运营分析工作台", "开屏：品牌/水印/欢迎语文案")
+            check(SplashPlan.audioURL() == nil, "开屏：Linux 无资源包时安全返回 nil（真机由 Bundle 提供 m4a）")
+
             // 空数据库应明确报错而不是编造
             let emptyPath = "/tmp/yinyu-linux-check-empty.sqlite"
             try? FileManager.default.removeItem(atPath: emptyPath)

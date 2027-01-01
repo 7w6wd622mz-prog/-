@@ -77,37 +77,51 @@ final class AppState: ObservableObject {
 
 struct RootView: View {
     @EnvironmentObject private var app: AppState
+    /// 每次冷启动先展示开屏（动画与 9.45 秒背景音乐同步；右上角可跳过）
+    @State private var showSplash = true
 
     var body: some View {
         ZStack {
-            if app.isLoggedIn {
-                MainTabView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-            } else {
-                LoginView()
-                    .transition(.opacity)
-            }
-            if let toast = app.toast {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(Theme.mint)
-                        Text(toast)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.textPrimary)
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(Capsule().fill(Theme.bgDeep.opacity(0.6)))
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.glassStroke, lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.4), radius: 14, x: 0, y: 6)
-                    .shadow(color: Theme.gold.opacity(0.12), radius: 10)
-                    .padding(.bottom, 90)
+            if showSplash {
+                SplashView {
+                    withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.opacity)
+                .zIndex(2)
+            } else {
+                ZStack {
+                    if app.isLoggedIn {
+                        MainTabView()
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    } else {
+                        LoginView()
+                            .transition(.opacity)
+                    }
+                    if let toast = app.toast {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.mint)
+                                Text(toast)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(Capsule().fill(Theme.bgDeep.opacity(0.6)))
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.glassStroke, lineWidth: 1))
+                            .shadow(color: Color.black.opacity(0.4), radius: 14, x: 0, y: 6)
+                            .shadow(color: Theme.gold.opacity(0.12), radius: 10)
+                            .padding(.bottom, 90)
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .transition(.opacity)
+                .zIndex(1)
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: app.toast)
