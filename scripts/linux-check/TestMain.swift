@@ -762,7 +762,7 @@ struct TestMain {
             ]
             let wd2 = ScreenshotParser.parse(blocks: wdScreen2)
             check(wd2.screenType == "work_detail", "三屏解析：无标题分屏仍判定单作品", "type=\(wd2.screenType)")
-            check(abs((pnum(wd2, "avg_watch_time") ?? -1) - 11.4) < 0.001, "三屏解析：平均播放时长(秒)", "avg=\(pv(wd2, "avg_watch_time") ?? "nil")")
+            check(pv(wd2, "avg_watch_time") == "11.4" && abs((pnum(wd2, "avg_watch_time") ?? -1) - 11.4) < 0.001, "三屏解析：平均播放时长(秒)", "avg=\(pv(wd2, "avg_watch_time") ?? "nil")")
             check(pnum(wd2, "followers_gained") == 503, "三屏解析：涨粉数", "gained=\(pv(wd2, "followers_gained") ?? "nil")")
             let wdScreen3: [OCRBlock] = [
                 blk("作品数据详情", 0.36, 0.93, 0.28),
@@ -774,7 +774,7 @@ struct TestMain {
             let wd3 = ScreenshotParser.parse(blocks: wdScreen3)
             check(wd3.screenType == "work_detail" && pnum(wd3, "followers_lost") == 1, "三屏解析：脱粉数", "type=\(wd3.screenType) lost=\(pv(wd3, "followers_lost") ?? "nil")")
             check(pnum(wd3, "followers_gained") == 503, "三屏解析：涨粉率不会误当涨粉数", "gained=\(pv(wd3, "followers_gained") ?? "nil")")
-            check(abs((pnum(wd3, "avg_watch_time") ?? -1) - 11) < 0.001, "三屏解析：平均播放时长 mm:ss 转秒", "avg=\(pv(wd3, "avg_watch_time") ?? "nil")")
+            check(pv(wd3, "avg_watch_time") == "11" && abs((pnum(wd3, "avg_watch_time") ?? -1) - 11) < 0.001, "三屏解析：平均播放时长 mm:ss 转秒", "avg=\(pv(wd3, "avg_watch_time") ?? "nil")")
             check(ScreenshotParser.parseDurationSeconds("01:12") == 72 && ScreenshotParser.parseDurationSeconds("11.4s") == 11.4 && ScreenshotParser.parseDurationSeconds("9") == 9, "时长解析：多种写法")
 
             // B) 三张截图合并为同一条作品（第 2/3 张没有标题，也能归到唯一作品）并补齐 9 项指标

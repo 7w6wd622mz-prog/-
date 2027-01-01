@@ -809,7 +809,7 @@ enum ScreenshotParser {
         guard let f = locateLabel(aliases, in: lines, exclude: exclude) else { return nil }
         func make(_ raw: String) -> ParsedField? {
             guard let sec = parseDurationSeconds(raw) else { return nil }
-            return field("avg_watch_time", value: String(sec), raw: raw, confidence: 0.86)
+            return field("avg_watch_time", value: decimalText(sec), raw: raw, confidence: 0.86)
         }
         let line = lines[f.lineIndex]
         let labelC = compact(f.label)
