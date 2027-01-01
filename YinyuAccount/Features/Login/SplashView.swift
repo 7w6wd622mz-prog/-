@@ -198,10 +198,6 @@ private struct SplashScene: View {
         staticMode ? SplashPlan.staticPreviewProgress : SplashPlan.progress(elapsed: elapsed, duration: duration)
     }
 
-    private var shownElapsed: Double {
-        staticMode ? duration * SplashPlan.staticPreviewProgress : elapsed
-    }
-
     private var exitFade: Double {
         staticMode ? 1 : SplashPlan.exitOpacity(p)
     }
@@ -244,7 +240,7 @@ private struct SplashScene: View {
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .tracking(1.6)
                 .foregroundStyle(Theme.silverDim)
-            Text("v2.3")
+            Text(LegalContent.versionShort)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.textTertiary)
             Spacer(minLength: 0)
@@ -403,9 +399,10 @@ private struct SplashScene: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                 Spacer(minLength: 4)
-                Text("\(SplashPlan.timeCode(shownElapsed)) / \(SplashPlan.timeCode(duration)) · \(Int((p * 100).rounded()))%")
+                Text("\(Int((p * 100).rounded()))%")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Theme.goldLight.opacity(0.92))
+                    .accessibilityIdentifier("splash_percent")
             }
             .frame(maxWidth: 340)
         }

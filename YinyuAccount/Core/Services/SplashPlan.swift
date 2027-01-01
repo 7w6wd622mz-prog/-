@@ -78,11 +78,6 @@ enum SplashPlan {
         min(max(progress, 0), 1) * max(duration, 0)
     }
 
-    /// 跳过按钮 / 调试显示的剩余秒数（向上取整）
-    static func remainingSeconds(elapsed: Double, duration: Double) -> Int {
-        Int(ceil(max(duration - elapsed, 0)))
-    }
-
     /// 在 [start, end] 进度区间内做 easeOutCubic 揭示，区间前为 0，区间后为 1
     static func reveal(_ p: Double, start: Double, end: Double) -> Double {
         guard end > start else { return p >= end ? 1 : 0 }
@@ -125,12 +120,6 @@ enum SplashPlan {
         if p < 0.72 { return "正在连接 AI 分析链路" }
         if p < 0.93 { return "正在校准工作台界面" }
         return "工作台已就绪"
-    }
-
-    /// 时间码格式 mm:ss（用于「已播放 / 总时长」）
-    static func timeCode(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
     // MARK: 波形绘制

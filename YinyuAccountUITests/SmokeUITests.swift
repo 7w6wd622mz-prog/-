@@ -34,6 +34,10 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["splash_brand"].waitForExistence(timeout: 3), "开屏缺少「音羽陪跑」文字元素")
         XCTAssertTrue(app.staticTexts["splash_welcome"].exists, "开屏缺少欢迎语")
         XCTAssertTrue(app.staticTexts["splash_watermark"].exists, "开屏缺少「本软件由然羽工作室独家授权」水印")
+        let percent = app.staticTexts["splash_percent"]
+        XCTAssertTrue(percent.waitForExistence(timeout: 3), "开屏缺少百分比进度")
+        XCTAssertTrue(percent.label.hasSuffix("%"), "开屏进度应为百分比，实际：\(percent.label)")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "00:")).firstMatch.exists, "开屏仍显示读秒时间码")
         attach("00_splash")
         sleep(1)
         splashSkip.tap()
@@ -285,6 +289,60 @@ final class SmokeUITests: XCTestCase {
         // 4. 我的页应出现版本信息，确认页面内容已加载
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "音羽陪跑账号分析")).firstMatch.waitForExistence(timeout: 5), "我的页内容未加载")
         attach("06_tab_我的")
+
+        // 4.1 AI 版权与数据声明
+        let aiEntry = app.descendants(matching: .any).matching(identifier: "legal_ai_entry").firstMatch
+        var aiTries = 0
+        while !(aiEntry.exists && aiEntry.isHittable) && aiTries < 6 {
+            app.swipeUp()
+            sleep(1)
+            aiTries += 1
+        }
+        XCTAssertTrue(aiEntry.exists, "我的页找不到 AI 版权与数据声明入口")
+        aiEntry.tap()
+        XCTAssertTrue(app.navigationBars["AI 版权与数据声明"].waitForExistence(timeout: 10), "未进入 AI 版权与数据声明页")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "生成式人工智能")).firstMatch.waitForExistence(timeout: 5), "AI 声明缺少生成式人工智能条款")
+        sleep(1)
+        attach("06_legal_ai")
+        app.navigationBars["AI 版权与数据声明"].buttons.element(boundBy: 0).tap()
+        sleep(1)
+
+        // 4.2 隐私介绍
+        let privacyEntry = app.descendants(matching: .any).matching(identifier: "legal_privacy_entry").firstMatch
+        if !(privacyEntry.exists && privacyEntry.isHittable) {
+            app.swipeUp()
+            sleep(1)
+        }
+        XCTAssertTrue(privacyEntry.exists, "我的页找不到隐私介绍入口")
+        privacyEntry.tap()
+        XCTAssertTrue(app.navigationBars["隐私介绍"].waitForExistence(timeout: 10), "未进入隐私介绍页")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "不发送截图原图")).firstMatch.waitForExistence(timeout: 5), "隐私介绍缺少联网发送边界说明")
+        sleep(1)
+        attach("06_legal_privacy")
+        app.navigationBars["隐私介绍"].buttons.element(boundBy: 0).tap()
+        sleep(1)
+
+        // 4.3 关于卡片：仅保留品牌、版本号、内部使用、授权与解释权
+        let aboutLicense = app.staticTexts["about_license"]
+        var aboutTries = 0
+        while !(aboutLicense.exists && aboutLicense.isHittable) && aboutTries < 6 {
+            app.swipeUp()
+            sleep(1)
+            aboutTries += 1
+        }
+        XCTAssertTrue(app.staticTexts["about_title"].waitForExistence(timeout: 5), "关于卡片缺少「音羽陪跑账号分析」")
+        XCTAssertEqual(app.staticTexts["about_title"].label, "音羽陪跑账号分析")
+        XCTAssertTrue(app.staticTexts["about_version"].label.contains("2.4"), "关于卡片版本号未更新：\(app.staticTexts["about_version"].label)")
+        XCTAssertEqual(app.staticTexts["about_internal"].label, "仅供内部使用")
+        XCTAssertTrue(aboutLicense.exists, "关于卡片缺少授权声明")
+        XCTAssertEqual(aboutLicense.label, "本软件由然羽工作室独家授权")
+        XCTAssertEqual(app.staticTexts["about_rights"].label, "最终解释权归然羽工作室所有")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "主题：曜石黑")).firstMatch.exists, "关于卡片仍保留已删除的功能长说明")
+        attach("06_about")
+        for _ in 0..<4 {
+            app.swipeDown()
+            sleep(1)
+        }
 
         // 5. 作品数据预测：顶部待回填入口 → 回填页填写实际播放 → 返回后记录变为已回填
         let predEntry = app.descendants(matching: .any).matching(identifier: "prediction_entry").firstMatch

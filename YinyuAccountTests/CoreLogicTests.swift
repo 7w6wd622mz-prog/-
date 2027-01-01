@@ -1163,8 +1163,6 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(SplashPlan.progress(elapsed: 4.725, duration: 9.45), 0.5, accuracy: 0.0001)
         XCTAssertEqual(SplashPlan.progress(elapsed: 12, duration: 9.45), 1, accuracy: 0.0001)
         XCTAssertEqual(SplashPlan.progress(elapsed: 1, duration: 0), 1, accuracy: 0.0001)
-        XCTAssertEqual(SplashPlan.remainingSeconds(elapsed: 0, duration: 9.45), 10)
-        XCTAssertEqual(SplashPlan.remainingSeconds(elapsed: 9.45, duration: 9.45), 0)
         XCTAssertEqual(SplashPlan.exitOpacity(0.5), 1)
         XCTAssertEqual(SplashPlan.exitOpacity(1.0), 0)
         XCTAssertEqual(SplashPlan.visibleText(SplashPlan.welcome, p: 1), "欢迎登录音羽陪跑账号运营分析工作台")
@@ -1174,7 +1172,6 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(SplashPlan.waveform.count, 90)
         XCTAssertEqual(SplashPlan.brand, "音羽陪跑")
         XCTAssertEqual(SplashPlan.watermark, "本软件由然羽工作室独家授权")
-        XCTAssertEqual(SplashPlan.timeCode(9.45), "00:09")
 
         // 开屏背景音乐必须已打包进 App（m4a 容器，约 190 KB），时长与上传视频一致（9.45 秒）
         let url = try XCTUnwrap(SplashPlan.audioURL(), "开屏背景音乐 splash_bgm.m4a 未打包进 App")
@@ -1211,5 +1208,31 @@ final class CoreLogicTests: XCTestCase {
         controller.start()
         controller.stop()
         wait(for: [exp], timeout: 1.0)
+    }
+
+    // MARK: v2.4 关于卡片 / AI 版权与数据声明 / 隐私介绍
+
+    func testLegalContentStatements() {
+        XCTAssertEqual(LegalContent.appName, "音羽陪跑账号分析")
+        XCTAssertEqual(LegalContent.internalUse, "仅供内部使用")
+        XCTAssertEqual(LegalContent.licenseLine, "本软件由然羽工作室独家授权")
+        XCTAssertEqual(LegalContent.rightsLine, "最终解释权归然羽工作室所有")
+        XCTAssertEqual(LegalContent.versionShort, "v2.4")
+        XCTAssertTrue(LegalContent.versionText.contains("2.4"), "关于页版本号应读取 App 版本，实际：\(LegalContent.versionText)")
+        XCTAssertTrue(LegalContent.versionText.contains("13"), "关于页 build 号应为 13，实际：\(LegalContent.versionText)")
+
+        XCTAssertEqual(LegalContent.aiCopyrightSections.count, 6)
+        XCTAssertEqual(LegalContent.privacySections.count, 8)
+        XCTAssertTrue(LegalContent.aiCopyrightSections.allSatisfy { !$0.title.isEmpty && !$0.paragraphs.isEmpty })
+        XCTAssertTrue(LegalContent.privacySections.allSatisfy { !$0.title.isEmpty && !$0.paragraphs.isEmpty })
+
+        let ai = LegalContent.plainText(LegalContent.aiCopyrightSections)
+        for key in ["著作权", "反编译", "生成式人工智能", "人工智能生成内容标识", "不发送截图原图", "不发送账号密码", "不构成任何收益承诺", "最终解释权归然羽工作室所有"] {
+            XCTAssertTrue(ai.contains(key), "AI 版权与数据声明缺少关键条款：\(key)")
+        }
+        let privacy = LegalContent.plainText(LegalContent.privacySections)
+        for key in ["PBKDF2-HMAC-SHA256", "Keychain", "不发送截图原图", "不申请麦克风、相机、定位", "清空全部业务数据", "卸载 App", "Screenshots 目录"] {
+            XCTAssertTrue(privacy.contains(key), "隐私介绍缺少关键说明：\(key)")
+        }
     }
 }
