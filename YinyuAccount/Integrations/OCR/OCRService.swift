@@ -204,15 +204,15 @@ enum OCRService {
                 switch def.kind {
                 case .number:
                     if key == "avg_watch_time" {
-                        normalized = ScreenshotParser.parseDurationSeconds(pf.value).map { String($0) } ?? (pf.value ?? "")
+                        normalized = ScreenshotParser.parseDurationSeconds(pf.value).map { ScreenshotParser.decimalText($0) } ?? (pf.value ?? "")
                     } else {
                         let num = parseNumber(pf.value)
-                        normalized = num.map { String($0) } ?? (pf.value ?? "")
+                        normalized = num.map { ScreenshotParser.decimalText($0) } ?? (pf.value ?? "")
                     }
                 case .percent:
                     let num = parseNumber(pf.value)
                     if let num = num, num >= -1, num <= 1 {
-                        normalized = String(num)
+                        normalized = ScreenshotParser.decimalText(num)
                     } else {
                         normalized = ""
                     }

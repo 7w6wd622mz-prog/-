@@ -236,6 +236,16 @@ enum ScreenshotParser {
         String(format: "%.4f", v)
     }
 
+    /// 数值转紧凑字符串：去掉浮点噪声与多余的 .0（11.0 → "11"，0.0912 保持 "0.0912"）
+    static func decimalText(_ v: Double) -> String {
+        let r = (v * 10000).rounded() / 10000
+        if r == r.rounded() { return String(Int(r)) }
+        var s = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), r)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s
+    }
+
     /// 数值标准化：1.2万 → 12000；9.12% → 0.0912；-0.74% → -0.0074
     static func parseNumber(_ raw: String?) -> Double? {
         guard let raw = raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -773,7 +783,7 @@ enum ScreenshotParser {
                 let valueText: String
                 switch item.spec.kind {
                 case .int: valueText = String(Int(v.rounded()))
-                case .percent, .number: valueText = String(v)
+                case .percent, .number: valueText = decimalText(v)
                 case .text, .date: valueText = r.raw
                 }
                 bySpec[item.spec.key] = field(item.spec.key, value: valueText, raw: r.raw, confidence: confidence)
