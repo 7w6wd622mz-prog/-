@@ -1147,7 +1147,7 @@ final class CoreLogicTests: XCTestCase {
 
         do {
             _ = try await ScreenshotCalibrationService.calibrate(ai: AIService(db: db, settings: .default),
-                                                                 screens: [CalibrationScreenInput(id: "s", screenType: "work_detail", ocrText: "播放量 1.2万")],
+                                                                 screens: [CalibrationScreenInput(id: "s", screenType: "work_detail", ocrText: "播放量 1.2万", values: ["plays": "12000"])],
                                                                  currentValues: ["plays": "12000"], targetLabel: "测试")
             XCTFail("未配置 AI 时应拒绝校准")
         } catch {
