@@ -6,7 +6,7 @@
 - 技术栈：SwiftUI + Swift Charts + Vision OCR + SQLite3 + Keychain + CryptoKit，**零第三方依赖**
 - 最低系统：iOS 16.0（iPhone 竖屏）
 - AI 接口：DeepSeek（兼容 `/chat/completions` 协议，Base URL 可在设置页修改）
-- 版本：v1.2（Build 4），数据库 `user_version = 2`（20 张表，v1.2 未改动数据库结构）
+- 版本：v1.2（Build 5），数据库 `user_version = 2`（20 张表，v1.2 未改动数据库结构）
 
 > ⚠️ 构建验证状态（如实说明）：
 > - **Linux 逻辑回归（v1.2 已通过）**：模型 / 数据库 / 仓储 / 统计 / 知识库 / 预测 / 增长引擎 / 截图解析器 / 截图导入 / AI 客户端在 Linux 上用 Swift 5.10 做真实类型检查，并运行 **94 项**运行时测试全部通过（含 5 类真实截图解析 20 项、截图导入落库 11 项、本地/AI 合并 1 项、增长引擎 20 项），见 `scripts/linux-check/run.sh`。
@@ -46,13 +46,13 @@ bash scripts/build_unsigned_ipa.sh
 SWIFTC=/path/to/swiftc bash scripts/linux-check/run.sh
 ```
 
-只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（20 张表、`user_version = 2`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **94 项**。
+只覆盖不依赖 SwiftUI 的纯逻辑与 SQLite 数据链路，用于快速回归：建表与迁移（20 张表、`user_version = 2`）、仓储读写、去重指纹、账号基准、知识库重建与检索、预测区间、回填命中、战绩统计、样本不足拒算、增长引擎（漏斗、周期对比、爆款基因、热力图 28 格、机会矩阵、7 天方案、目标进度、AI 未配置拒算、报告读写与 JSON 往返），以及 **5 类真实截图解析**（单作品数据详情 / 作品分析列表 / 粉丝分析 / 粉丝画像 / 粉丝兴趣）、截图确认后的落库与粉丝数据汇总、本地与 AI 解析合并，共 **112 项**。
 
 ### 模拟器测试（单元测试 + UI 冒烟）
 
 `.github/workflows/simulator-tests.yml` 会在 macOS runner 的 iOS 18.5 模拟器（iPhone 16）上执行：
 
-- `YinyuAccountTests`（v1.2 共 8 项）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、数值/日期解析，以及**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`）。
+- `YinyuAccountTests`（v1.2 Build 5 共 15 项）：建表与登录（PBKDF2 校验）、知识库重建与检索、预测区间与回填、增长分析/目标/落库、**五类真实截图解析**（含柱状图刻度不被当作占比、本地/AI 合并）、**截图确认落库与粉丝数据汇总**、**AI 输出解码容错与截断修复**、**OCR 合并行多列数值拆分**、数值/日期解析，**真实 Vision OCR**（把已知文字渲染成图片再走 `OCRService.recognizeText`），以及 `RealScreenshotVisionTests` 的 **5 项真实截图 Vision 端到端测试**（用用户上传的 5 张抖音截图跑真实 OCR + 本地解析，断言字段与截图一致）。
 - `YinyuAccountUITests`：启动（`YINYU_UI_TEST_SEED=1` 演示数据：18 条作品 + 粉丝分析/画像/兴趣示例）→ 输入密码登录 → 总览 → 进入「增长引擎」依次切换涨粉漏斗/爆款基因/选题矩阵/增长策略并各上滑截图 → 返回后依次切换作品/体检（含「粉丝画像」分段截图）/文案/我的 Tab 截图。
 - 产物：`simulator-screenshots`（UI 测试附件 + `simctl` 截图）与 `simulator-test-logs`。
 
@@ -207,4 +207,11 @@ YinyuAccount/
 
 - 本地规则按当前抖音版式设计（2027-01-01 截图）；若页面改版或截图被裁剪导致标签缺失，对应字段会显示「未识别」，可在确认页手动填写，或配置 DeepSeek 作为补充。
 - 粉丝画像 / 粉丝兴趣截图中的柱状图没有数值标签，应用不推算各分段百分比。
-- v1.2 的 iOS 构建与模拟器验证需在 GitHub 授权恢复后执行。
+- 本地解析按当前抖音版式（2027-01-01 截图）设计，页面改版后可能需要同步调整规则。
+
+### 7.4 Build 5 修复：AI 截图解析失败与真实截图验证
+
+- **根因**：截图结构化结果 `ScreenshotParseResult` 之前按 Swift 默认规则解码（要求 `screenType` 驼峰键），而提示词让 DeepSeek 返回 `screen_type`（下划线键）；同时 `fields` 中任一字段格式不合模板都会让整份 JSON 解码失败，导致旧包每次都会提示「AI 返回内容无法解析为预期 JSON」并让整张截图识别失败。
+- **修复**：`ScreenshotParseResult` / `ParsedCandidate` 增加宽松解码：兼容 `screen_type` / `screenType`、`schema_version`、`data/result/output` 外层包裹、`fields` 字典形式、`warnings` 单字符串，逐项跳过坏字段；`AIClientJSON.repairTruncated` 对 max_tokens 截断的 JSON 截去最后一个不完整成员并补齐括号（无法修复时仍按失败处理，不伪造数据）；截图解析提示词精简输出（不要求 `raw`，`note` 可选，字段 ≤25）降低截断概率。AI 失败或未配置时只用本地规则结果继续识别，不再阻断。
+- **解析器加固**（针对真实 Vision OCR 输出）：连字符/短横/长横归一为 `-`（年龄区间 `24–30`）；OCR 把一行多列合并成一个块时按保留空格的原文拆分数值（避免 `304 60` 被粘成 `30460`），`readAfterPrefix` 对合并块按字符比例估算列位置对齐变化小字；关注来源结论跨行拼接；tooltip 精确粉丝数允许分处 1~3 行；城市/兴趣标签单块粘连时按词表顺序拆分。
+- **真实截图测试**：`YinyuAccountTests/Fixtures/real_*.png` 为 5 张真实截图，`RealScreenshotVisionTests` 在模拟器跑真实 Vision OCR 并对单作品 / 作品分析 / 粉丝分析 / 粉丝画像 / 粉丝兴趣逐一断言字段值。

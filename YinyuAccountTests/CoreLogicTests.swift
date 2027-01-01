@@ -344,13 +344,15 @@ final class CoreLogicTests: XCTestCase {
         }
 
         let wd = ScreenshotParser.parse(blocks: [
+            blk("作品数据详情", 0.36, 0.93, 0.28),
             blk("别跑姐姐#声控男友#氛围感配音#极品青受...", 0.2, 0.875, 0.76),
             blk("2026-12-30 21:19 发布", 0.2, 0.852, 0.32),
-            blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1),
-            blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06),
+            blk("播放量", 0.08, 0.625, 0.1), blk("点赞量", 0.40, 0.625, 0.1), blk("评论量", 0.72, 0.625, 0.1),
+            blk("1.2万", 0.08, 0.60, 0.1), blk("304", 0.40, 0.60, 0.06), blk("60", 0.72, 0.60, 0.05),
             blk("收藏量", 0.08, 0.57, 0.1), blk("52", 0.08, 0.545, 0.06),
             blk("完播率", 0.08, 0.515, 0.1), blk("9.12%", 0.08, 0.49, 0.08)
         ])
+        XCTAssertEqual(wd.screenType, "work_detail", "导入测试样本应能被识别为单作品数据")
         let wdRec = try record("work_detail", wd)
         let wdFields = try ScreenshotRepo(db: db).fields(screenshotId: wdRec.id)
         let wdRes = try ScreenshotImporter.apply(db: db, screenshot: wdRec, screenType: "work_detail",
